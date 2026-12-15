@@ -1,84 +1,136 @@
+// Data-plane and shard-assignment gRPC service and wire messages served by each sharding pod.
+// Note: package is intentionally omitted to preserve /ShardingService/* wire paths.
 syntax = "proto3";
 
 option go_package = "github.com/espen7/shard/pkg/grpc/gen;shardpb";
 
+// ShardingService handles shard lifecycle commands from the Shard Manager and pod-to-pod entity/topic messaging.
 service ShardingService {
+    // AssignShards instructs the pod to start hosting the given shards for role (and starts cluster singletons if shard 1 is assigned). Returns FAILED_PRECONDITION on role mismatch.
     rpc AssignShards (AssignShardsRequest) returns (AssignShardsResponse) {}
+    // UnassignShards instructs the pod to stop hosting the given shards for role, draining and terminating local entities on those shards (and stopping cluster singletons if shard 1 leaves) before returning. Returns FAILED_PRECONDITION on role mismatch.
     rpc UnassignShards (UnassignShardsRequest) returns (UnassignShardsResponse) {}
+    // Send delivers a single binary message to a local entity or topic. Returns an empty Success once enqueued when expects_reply is false, or waits for the handler reply when expects_reply is true.
     rpc Send (BinaryMessage) returns (SendResponse) {}
+    // SendStream streams an ordered sequence of fire-and-forget messages to local entities/topics, returning Success on completion or the first non-Success reply encountered.
     rpc SendStream (stream BinaryMessage) returns (SendResponse) {}
+    // SendStreamAndReceiveStream opens a bidirectional stream to a local entity. The first BinaryMessage targets the entity and initiates the stream handler; subsequent client messages carry codec-encoded stream inputs for duplex handlers, and the server emits Element replies followed optionally by a terminal error reply.
     rpc SendStreamAndReceiveStream (stream BinaryMessage) returns (stream SendResponse) {}
+    // PingShards performs a lightweight liveness probe used by the Shard Manager before rebalancing or via PingPodsHealth.
     rpc PingShards (PingShardsRequest) returns (PingShardsResponse) {}
 }
 
+// AssignShardsRequest instructs a pod to take ownership of one or more shards.
 message AssignShardsRequest {
+    // 1-based shard IDs to assign to this pod.
     repeated int32 shards = 1;
+    // Expected role of the target pod; rejected if it does not match the pod's configured role.
     string role = 2;
 }
 
+// AssignShardsResponse is the empty acknowledgement returned after assigning shards.
 message AssignShardsResponse {}
 
+// UnassignShardsRequest instructs a pod to drain and release one or more shards.
 message UnassignShardsRequest {
+    // 1-based shard IDs to unassign from this pod.
     repeated int32 shards = 1;
+    // Expected role of the target pod; rejected if it does not match the pod's configured role.
     string role = 2;
 }
 
+// UnassignShardsResponse is the empty acknowledgement returned once all entities on the unassigned shards have terminated.
 message UnassignShardsResponse {}
 
+// BinaryMessage is a serialized message envelope routed to an entity or topic.
 message BinaryMessage {
-    string entity_id = 1;
+    // Target entity identifier (hashed to a 1-based shard ID for entities, or subscriber ID for topics).
+    string entity_id   = 1;
+    // Registered EntityType or TopicType name.
     string entity_type = 2;
-    bytes body = 3;
+    // Codec-encoded message payload (or encoded stream input element for subsequent messages in SendStreamAndReceiveStream).
+    bytes body         = 3;
+    // When true, waits for and returns the handler reply in SendResponse.Success.body; when false, returns an empty Success once enqueued.
     bool expects_reply = 4;
 }
 
+// SendResponse carries the outcome of a unary, client-streaming, or bidirectional-streaming message delivery.
 message SendResponse {
+    // Success indicates the message was handled (or enqueued when expects_reply is false).
     message Success {
+        // Codec-encoded reply payload when expects_reply is true; empty for fire-and-forget sends.
         bytes body = 1;
     }
 
+    // Failure indicates the entity handler returned a business error.
     message Failure {
+        // Codec-encoded business error payload.
         bytes body = 1;
     }
 
+    // Element carries a single item emitted on a server or duplex reply stream.
     message Element {
+        // Codec-encoded stream output element.
         bytes body = 1;
     }
 
+    // StreamFailure indicates a business error that terminated an active reply stream.
     message StreamFailure {
+        // Codec-encoded business error payload.
         bytes body = 1;
     }
 
+    // Defect indicates an unexpected entity failure such as a panic, startup failure, or non-stream handler reply to a stream request.
     message Defect {
+        // Diagnostic description of the defect.
         string message = 1;
     }
 
+    // Interrupted indicates message processing or streaming was interrupted (e.g., entity shutdown, context cancellation, or stream cancellation).
     message Interrupted {}
 
+    // MailboxFull indicates the target entity's mailbox reached capacity.
     message MailboxFull {}
 
+    // Discarded indicates the target entity was not running and its LoadEntity admission policy rejected starting it.
     message Discarded {}
 
+    // EntityNotManagedByThisPod indicates this pod does not currently host the entity's shard or is shutting down; senders should refresh assignments and retry.
     message EntityNotManagedByThisPod {}
 
+    // SerializationError indicates the codec failed to decode a message/stream input or encode a reply, error, or stream element.
     message SerializationError {
+        // Diagnostic description of the serialization failure.
         string message = 1;
     }
 
+    // Outcome variant for this response.
     oneof reply {
-        Success success = 1;
-        Failure failure = 2;
-        Element element = 3;
+        // Request succeeded (or fire-and-forget message was enqueued).
+        Success success              = 1;
+        // Entity handler returned a business failure.
+        Failure failure              = 2;
+        // Next element in a reply stream.
+        Element element              = 3;
+        // Business failure that terminated a reply stream.
         StreamFailure stream_failure = 4;
-        Defect defect = 5;
-        Interrupted interrupted = 6;
-        MailboxFull mailbox_full = 7;
-        Discarded discarded = 8;
+        // Unexpected entity defect or startup failure.
+        Defect defect                = 5;
+        // Processing or streaming was interrupted.
+        Interrupted interrupted      = 6;
+        // Entity mailbox reached capacity.
+        MailboxFull mailbox_full     = 7;
+        // Message was discarded by LoadEntity admission policy.
+        Discarded discarded          = 8;
+        // Pod does not host the entity's shard or is shutting down.
         EntityNotManagedByThisPod entity_not_managed_by_this_pod = 9;
+        // Codec encode or decode failure.
         SerializationError serialization_error = 10;
     }
 }
 
+// PingShardsRequest is an empty liveness probe sent to a pod's ShardingService.
 message PingShardsRequest {}
 
+// PingShardsResponse is the empty acknowledgement returned by a healthy pod.
 message PingShardsResponse {}
