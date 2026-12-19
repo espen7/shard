@@ -65,6 +65,8 @@ func (s *ShardingServer) checkRole(role string) error {
 	return nil
 }
 
+// AssignShards implements ShardingService.AssignShards.
+// Requests whose role does not match the pod's configured Role fail with codes.FailedPrecondition.
 func (s *ShardingServer) AssignShards(ctx context.Context, req *shardpb.AssignShardsRequest) (*shardpb.AssignShardsResponse, error) {
 	if err := s.checkRole(req.GetRole()); err != nil {
 		return nil, err
@@ -73,6 +75,8 @@ func (s *ShardingServer) AssignShards(ctx context.Context, req *shardpb.AssignSh
 	return &shardpb.AssignShardsResponse{}, nil
 }
 
+// UnassignShards implements ShardingService.UnassignShards.
+// Requests whose role does not match the pod's configured Role fail with codes.FailedPrecondition.
 func (s *ShardingServer) UnassignShards(ctx context.Context, req *shardpb.UnassignShardsRequest) (*shardpb.UnassignShardsResponse, error) {
 	if err := s.checkRole(req.GetRole()); err != nil {
 		return nil, err
@@ -81,10 +85,12 @@ func (s *ShardingServer) UnassignShards(ctx context.Context, req *shardpb.Unassi
 	return &shardpb.UnassignShardsResponse{}, nil
 }
 
+// PingShards implements ShardingService.PingShards.
 func (s *ShardingServer) PingShards(context.Context, *shardpb.PingShardsRequest) (*shardpb.PingShardsResponse, error) {
 	return &shardpb.PingShardsResponse{}, nil
 }
 
+// Send implements ShardingService.Send.
 func (s *ShardingServer) Send(ctx context.Context, req *shardpb.BinaryMessage) (*shardpb.SendResponse, error) {
 	reply, err := s.sharding.HandleSend(ctx, fromProtoBinaryMessage(req))
 	if err != nil {
@@ -93,6 +99,7 @@ func (s *ShardingServer) Send(ctx context.Context, req *shardpb.BinaryMessage) (
 	return toProtoSendResponse(reply), nil
 }
 
+// SendStream implements ShardingService.SendStream.
 func (s *ShardingServer) SendStream(stream grpc.ClientStreamingServer[shardpb.BinaryMessage, shardpb.SendResponse]) error {
 	ctx := stream.Context()
 	inStream, inWriter := shard.NewStream[shard.BinaryMessage](16)
@@ -126,6 +133,7 @@ func (s *ShardingServer) SendStream(stream grpc.ClientStreamingServer[shardpb.Bi
 	return stream.SendAndClose(toProtoSendResponse(reply))
 }
 
+// SendStreamAndReceiveStream implements ShardingService.SendStreamAndReceiveStream.
 func (s *ShardingServer) SendStreamAndReceiveStream(stream grpc.BidiStreamingServer[shardpb.BinaryMessage, shardpb.SendResponse]) error {
 	ctx := stream.Context()
 	inStream, inWriter := shard.NewStream[shard.BinaryMessage](16)

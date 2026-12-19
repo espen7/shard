@@ -79,10 +79,15 @@ func DecodePodValue(address PodAddress, value string) (Pod, bool) {
 type ShardingEventKind int
 
 const (
+	// EventShardsAssigned indicates shards were assigned to a pod.
 	EventShardsAssigned ShardingEventKind = iota + 1
+	// EventShardsUnassigned indicates shards were unassigned from a pod.
 	EventShardsUnassigned
+	// EventPodRegistered indicates a pod registered with the Shard Manager.
 	EventPodRegistered
+	// EventPodUnregistered indicates a pod was unregistered from the Shard Manager.
 	EventPodUnregistered
+	// EventPodHealthChecked indicates a pod health check completed.
 	EventPodHealthChecked
 )
 
@@ -117,8 +122,11 @@ func (e ShardingEvent) String() string {
 type RegistrationEventKind int
 
 const (
+	// EventEntityRegistered indicates an EntityType was registered on a pod.
 	EventEntityRegistered RegistrationEventKind = iota + 1
+	// EventTopicRegistered indicates a TopicType was registered on a pod.
 	EventTopicRegistered
+	// EventSingletonRegistered indicates a cluster singleton was registered on a pod.
 	EventSingletonRegistered
 )
 

@@ -1,5 +1,7 @@
 # Architecture
 
+English | [简体中文](architecture.zh-CN.md)
+
 `shard` separates cluster membership/rebalancing (control plane) from pod-to-pod entity messaging (data plane).
 
 ## Core Components

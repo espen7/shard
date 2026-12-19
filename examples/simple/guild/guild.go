@@ -1,3 +1,4 @@
+// Package guild defines the example Guild entity used by the simple and complex examples.
 package guild
 
 import (
@@ -13,6 +14,7 @@ type GuildFullError struct {
 	MaxMembers int
 }
 
+// Error implements the error interface.
 func (e *GuildFullError) Error() string {
 	return fmt.Sprintf("guild is full (max %d members)", e.MaxMembers)
 }
@@ -22,14 +24,17 @@ type Msg interface {
 	isGuildMsg()
 }
 
+// Join requests that UserID join the guild.
 type Join struct {
 	UserID string
 }
 
+// Leave requests that UserID leave the guild.
 type Leave struct {
 	UserID string
 }
 
+// StreamMembers requests a server-sent stream of current guild member IDs.
 type StreamMembers struct{}
 
 func (Join) isGuildMsg()          {}

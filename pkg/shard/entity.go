@@ -52,11 +52,18 @@ func NewEntityType[Msg any](name string, codec MessageCodec[Msg], opts ...Entity
 	}
 }
 
+// Name returns the unique entity type name.
 func (e *EntityType[Msg]) Name() string { return e.name }
+
+// ShardID computes the 1-based shard ID for entityID using this type's hash function.
 func (e *EntityType[Msg]) ShardID(entityID string, numberOfShards int) ShardID {
 	return e.shardFunc(entityID, numberOfShards)
 }
-func (e *EntityType[Msg]) IsTopic() bool            { return false }
+
+// IsTopic reports false because EntityType represents a sharded entity.
+func (e *EntityType[Msg]) IsTopic() bool { return false }
+
+// Codec returns the MessageCodec associated with this EntityType.
 func (e *EntityType[Msg]) Codec() MessageCodec[Msg] { return e.codec }
 
 // TopicType describes a broadcast topic type hosted on every pod.
@@ -81,11 +88,18 @@ func NewTopicType[Msg any](name string, codec MessageCodec[Msg], opts ...EntityO
 	}
 }
 
+// Name returns the unique topic type name.
 func (t *TopicType[Msg]) Name() string { return t.name }
+
+// ShardID computes the 1-based shard ID for entityID using this type's hash function.
 func (t *TopicType[Msg]) ShardID(entityID string, numberOfShards int) ShardID {
 	return t.shardFunc(entityID, numberOfShards)
 }
-func (t *TopicType[Msg]) IsTopic() bool            { return true }
+
+// IsTopic reports true because TopicType represents a broadcast topic.
+func (t *TopicType[Msg]) IsTopic() bool { return true }
+
+// Codec returns the MessageCodec associated with this TopicType.
 func (t *TopicType[Msg]) Codec() MessageCodec[Msg] { return t.codec }
 
 type recipientType[Msg any] interface {

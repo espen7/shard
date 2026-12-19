@@ -7,6 +7,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
+// DefaultMaxInboundMessageSize is the default maximum gRPC message size (32 MiB)
+// for both client receive and server receive operations.
 const DefaultMaxInboundMessageSize = 32 * 1024 * 1024
 
 // Config configures the gRPC transport for Pods, ShardingServer, ManagerClient, and ManagerServer.

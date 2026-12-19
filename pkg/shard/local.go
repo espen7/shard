@@ -8,18 +8,29 @@ import (
 // NoopPods is a Pods implementation that does nothing and returns Defect for reply-expecting messages.
 type NoopPods struct{}
 
-func (NoopPods) AssignShards(context.Context, PodAddress, Role, []ShardID) error   { return nil }
+// AssignShards implements Pods as a no-op.
+func (NoopPods) AssignShards(context.Context, PodAddress, Role, []ShardID) error { return nil }
+
+// UnassignShards implements Pods as a no-op.
 func (NoopPods) UnassignShards(context.Context, PodAddress, Role, []ShardID) error { return nil }
-func (NoopPods) Ping(context.Context, PodAddress) error                            { return nil }
+
+// Ping implements Pods as a no-op.
+func (NoopPods) Ping(context.Context, PodAddress) error { return nil }
+
+// SendMessage implements Pods, returning ReplyDefect when msg.ExpectsReply is true.
 func (NoopPods) SendMessage(_ context.Context, _ PodAddress, msg BinaryMessage) (BinaryReply, error) {
 	if msg.ExpectsReply {
 		return BinaryReply{Kind: ReplyDefect, Message: "NoopPods sends no messages"}, nil
 	}
 	return BinaryReply{Kind: ReplySuccess}, nil
 }
+
+// SendStream implements Pods as a no-op.
 func (NoopPods) SendStream(context.Context, PodAddress, *Stream[BinaryMessage]) (BinaryReply, error) {
 	return BinaryReply{Kind: ReplySuccess}, nil
 }
+
+// SendStreamAndReceiveStream implements Pods by returning an empty stream.
 func (NoopPods) SendStreamAndReceiveStream(context.Context, PodAddress, *Stream[BinaryMessage]) (*Stream[BinaryReply], error) {
 	return EmptyStream[BinaryReply](), nil
 }
@@ -27,6 +38,7 @@ func (NoopPods) SendStreamAndReceiveStream(context.Context, PodAddress, *Stream[
 // NoopPodsHealth considers all pods alive.
 type NoopPodsHealth struct{}
 
+// IsAlive always returns true.
 func (NoopPodsHealth) IsAlive(context.Context, Pod) bool { return true }
 
 // PingPodsHealth checks pod liveness by pinging it directly via Pods.
@@ -34,6 +46,7 @@ type PingPodsHealth struct {
 	Pods Pods
 }
 
+// IsAlive reports whether Pods.Ping succeeds for pod.
 func (h PingPodsHealth) IsAlive(ctx context.Context, pod Pod) bool {
 	if h.Pods == nil {
 		return false
@@ -56,9 +69,16 @@ func NewLocalShardManagerClient(cfg Config) *LocalShardManagerClient {
 	}
 }
 
-func (c *LocalShardManagerClient) Register(context.Context, PodAddress, Role) error     { return nil }
-func (c *LocalShardManagerClient) Unregister(context.Context, PodAddress) error         { return nil }
+// Register implements ShardManagerClient as a no-op.
+func (c *LocalShardManagerClient) Register(context.Context, PodAddress, Role) error { return nil }
+
+// Unregister implements ShardManagerClient as a no-op.
+func (c *LocalShardManagerClient) Unregister(context.Context, PodAddress) error { return nil }
+
+// NotifyUnhealthyPod implements ShardManagerClient as a no-op.
 func (c *LocalShardManagerClient) NotifyUnhealthyPod(context.Context, PodAddress) error { return nil }
+
+// GetAssignments assigns all shards 1..NumberOfShards to the local pod.
 func (c *LocalShardManagerClient) GetAssignments(context.Context, Role) (map[ShardID]*PodAddress, error) {
 	out := make(map[ShardID]*PodAddress, c.numShards)
 	for i := 1; i <= c.numShards; i++ {
@@ -92,18 +112,26 @@ func (p *LocalPods) target() *Sharding {
 	return p.sharding
 }
 
-func (p *LocalPods) AssignShards(context.Context, PodAddress, Role, []ShardID) error   { return nil }
-func (p *LocalPods) UnassignShards(context.Context, PodAddress, Role, []ShardID) error { return nil }
-func (p *LocalPods) Ping(context.Context, PodAddress) error                            { return nil }
+// AssignShards implements Pods as a no-op.
+func (p *LocalPods) AssignShards(context.Context, PodAddress, Role, []ShardID) error { return nil }
 
+// UnassignShards implements Pods as a no-op.
+func (p *LocalPods) UnassignShards(context.Context, PodAddress, Role, []ShardID) error { return nil }
+
+// Ping implements Pods as a no-op.
+func (p *LocalPods) Ping(context.Context, PodAddress) error { return nil }
+
+// SendMessage dispatches msg directly to the bound local Sharding instance.
 func (p *LocalPods) SendMessage(ctx context.Context, _ PodAddress, msg BinaryMessage) (BinaryReply, error) {
 	return p.target().HandleSend(ctx, msg)
 }
 
+// SendStream dispatches msgs directly to the bound local Sharding instance.
 func (p *LocalPods) SendStream(ctx context.Context, _ PodAddress, msgs *Stream[BinaryMessage]) (BinaryReply, error) {
 	return p.target().HandleSendStream(ctx, msgs)
 }
 
+// SendStreamAndReceiveStream dispatches msgs directly to the bound local Sharding instance.
 func (p *LocalPods) SendStreamAndReceiveStream(ctx context.Context, _ PodAddress, msgs *Stream[BinaryMessage]) (*Stream[BinaryReply], error) {
 	return p.target().HandleSendStreamAndReceiveStream(ctx, msgs)
 }

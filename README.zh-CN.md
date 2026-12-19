@@ -99,7 +99,7 @@
 | `api/proto/shard/v1` | Protobuf 服务与通信协议定义（`sharding.proto`、`shard_manager.proto`）。 |
 | `internal/` | 内部私有包 `hub` 与 `rebalance`。 |
 | `examples/` | 可运行的 `simple`（内存模式）与 `complex`（Redis 多 Pod 模式）Guild 示例。 |
-| `docs/` | 架构设计说明（[docs/architecture.md](docs/architecture.md)）。 |
+| `docs/` | 完整中英文分章节教程（[docs/README.zh-CN.md](docs/README.zh-CN.md)）与架构设计说明（[docs/architecture.zh-CN.md](docs/architecture.zh-CN.md)）。 |
 | `test/integration/` | 基于真实 TCP gRPC 的多 Pod 集群端到端集成测试。 |
 
 ## 快速开始

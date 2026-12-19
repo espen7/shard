@@ -14,15 +14,25 @@ type BinaryMessage struct {
 type BinaryReplyKind int
 
 const (
+	// ReplySuccess indicates the handler returned a reply value (or nil).
 	ReplySuccess BinaryReplyKind = iota + 1
+	// ReplyFailure indicates the handler returned a business error.
 	ReplyFailure
+	// ReplyElement carries a single element of a reply stream.
 	ReplyElement
+	// ReplyStreamFailure indicates a reply stream terminated with a business error.
 	ReplyStreamFailure
+	// ReplyDefect indicates an entity panicked or failed to start.
 	ReplyDefect
+	// ReplyInterrupted indicates message processing was interrupted by shutdown or unassignment.
 	ReplyInterrupted
+	// ReplyMailboxFull indicates the entity's mailbox reached capacity.
 	ReplyMailboxFull
+	// ReplyDiscarded indicates LoadEntity rejected starting an inactive entity.
 	ReplyDiscarded
+	// ReplyEntityNotManagedByThisPod indicates this pod does not currently host the target shard.
 	ReplyEntityNotManagedByThisPod
+	// ReplySerializationError indicates encoding or decoding failed on the receiving pod.
 	ReplySerializationError
 )
 

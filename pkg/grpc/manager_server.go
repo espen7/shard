@@ -64,6 +64,7 @@ func (s *ManagerServer) GracefulStop(ctx context.Context) {
 	gracefulStopServer(ctx, s.grpcServer, s.cfg.ShutdownTimeout)
 }
 
+// GetAssignments implements ShardManagerService.GetAssignments.
 func (s *ManagerServer) GetAssignments(_ context.Context, req *shardpb.GetAssignmentsRequest) (*shardpb.GetAssignmentsResponse, error) {
 	role := shard.DefaultRole
 	if req.GetRole() != nil {
@@ -75,6 +76,7 @@ func (s *ManagerServer) GetAssignments(_ context.Context, req *shardpb.GetAssign
 	}, nil
 }
 
+// Register implements ShardManagerService.Register.
 func (s *ManagerServer) Register(ctx context.Context, req *shardpb.RegisterRequest) (*shardpb.RegisterResponse, error) {
 	if err := s.manager.Register(ctx, fromProtoPod(req.GetPod())); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -82,6 +84,7 @@ func (s *ManagerServer) Register(ctx context.Context, req *shardpb.RegisterReque
 	return &shardpb.RegisterResponse{}, nil
 }
 
+// Unregister implements ShardManagerService.Unregister.
 func (s *ManagerServer) Unregister(ctx context.Context, req *shardpb.UnregisterRequest) (*shardpb.UnregisterResponse, error) {
 	if err := s.manager.Unregister(ctx, fromProtoPodAddress(req.GetPodAddress())); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -89,6 +92,7 @@ func (s *ManagerServer) Unregister(ctx context.Context, req *shardpb.UnregisterR
 	return &shardpb.UnregisterResponse{}, nil
 }
 
+// NotifyUnhealthyPod implements ShardManagerService.NotifyUnhealthyPod.
 func (s *ManagerServer) NotifyUnhealthyPod(ctx context.Context, req *shardpb.NotifyUnhealthyPodRequest) (*shardpb.NotifyUnhealthyPodResponse, error) {
 	if err := s.manager.NotifyUnhealthyPod(ctx, fromProtoPodAddress(req.GetPodAddress())); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -96,6 +100,7 @@ func (s *ManagerServer) NotifyUnhealthyPod(ctx context.Context, req *shardpb.Not
 	return &shardpb.NotifyUnhealthyPodResponse{}, nil
 }
 
+// CheckAllPodsHealth implements ShardManagerService.CheckAllPodsHealth.
 func (s *ManagerServer) CheckAllPodsHealth(ctx context.Context, _ *shardpb.CheckAllPodsHealthRequest) (*shardpb.CheckAllPodsHealthResponse, error) {
 	if err := s.manager.CheckAllPodsHealth(ctx); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -103,6 +108,7 @@ func (s *ManagerServer) CheckAllPodsHealth(ctx context.Context, _ *shardpb.Check
 	return &shardpb.CheckAllPodsHealthResponse{}, nil
 }
 
+// GetShardingEvents implements ShardManagerService.GetShardingEvents.
 func (s *ManagerServer) GetShardingEvents(_ *shardpb.GetShardingEventsRequest, stream grpc.ServerStreamingServer[shardpb.ShardingEvent]) error {
 	ctx := stream.Context()
 	ch := s.manager.SubscribeEvents(ctx)

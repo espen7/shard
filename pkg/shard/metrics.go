@@ -20,16 +20,32 @@ type ManagerMetrics interface {
 // NoopShardingMetrics is a zero-overhead default ShardingMetrics implementation.
 type NoopShardingMetrics struct{}
 
-func (NoopShardingMetrics) SetShards(Role, int)             {}
-func (NoopShardingMetrics) AddShards(Role, int)             {}
-func (NoopShardingMetrics) AddEntities(Role, string, int)   {}
+// SetShards implements ShardingMetrics as a no-op.
+func (NoopShardingMetrics) SetShards(Role, int) {}
+
+// AddShards implements ShardingMetrics as a no-op.
+func (NoopShardingMetrics) AddShards(Role, int) {}
+
+// AddEntities implements ShardingMetrics as a no-op.
+func (NoopShardingMetrics) AddEntities(Role, string, int) {}
+
+// AddSingletons implements ShardingMetrics as a no-op.
 func (NoopShardingMetrics) AddSingletons(Role, string, int) {}
 
 // NoopManagerMetrics is a zero-overhead default ManagerMetrics implementation.
 type NoopManagerMetrics struct{}
 
-func (NoopManagerMetrics) SetPods(Role, int)                       {}
+// SetPods implements ManagerMetrics as a no-op.
+func (NoopManagerMetrics) SetPods(Role, int) {}
+
+// SetAssignedShards implements ManagerMetrics as a no-op.
 func (NoopManagerMetrics) SetAssignedShards(Role, PodAddress, int) {}
-func (NoopManagerMetrics) SetUnassignedShards(Role, int)           {}
-func (NoopManagerMetrics) IncRebalances(Role)                      {}
-func (NoopManagerMetrics) IncPodHealthChecked(PodAddress)          {}
+
+// SetUnassignedShards implements ManagerMetrics as a no-op.
+func (NoopManagerMetrics) SetUnassignedShards(Role, int) {}
+
+// IncRebalances implements ManagerMetrics as a no-op.
+func (NoopManagerMetrics) IncRebalances(Role) {}
+
+// IncPodHealthChecked implements ManagerMetrics as a no-op.
+func (NoopManagerMetrics) IncPodHealthChecked(PodAddress) {}

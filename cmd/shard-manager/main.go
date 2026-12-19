@@ -1,3 +1,8 @@
+// Command shard-manager runs the standalone Shard Manager gRPC control-plane server.
+//
+// It supports memory or Redis storage and local, noop, or Kubernetes pod health
+// checks, configured via flags or environment variables (SHARD_MANAGER_PORT,
+// SHARD_NUM_SHARDS, SHARD_STORAGE, SHARD_REDIS_ADDR, SHARD_HEALTH, KUBECONFIG).
 package main
 
 import (

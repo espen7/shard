@@ -99,7 +99,7 @@ An entity is started **lazily** on its first message (optionally gated by `Entit
 | `api/proto/shard/v1` | Protobuf service and wire definitions (`sharding.proto`, `shard_manager.proto`). |
 | `internal/` | Private `hub` and `rebalance` packages. |
 | `examples/` | Runnable `simple` (in-memory) and `complex` (Redis multi-pod) Guild applications. |
-| `docs/` | Architecture notes ([docs/architecture.md](docs/architecture.md)). |
+| `docs/` | Full bilingual tutorials ([docs/README.md](docs/README.md)) and architecture notes ([docs/architecture.md](docs/architecture.md)). |
 | `test/integration/` | End-to-end multi-pod TCP gRPC cluster tests. |
 
 ## Quick start
