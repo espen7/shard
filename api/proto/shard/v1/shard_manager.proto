@@ -1,0 +1,156 @@
+// Control-plane gRPC service and wire messages between sharding pods/clients and the Shard Manager.
+// Note: package is intentionally omitted to preserve /ShardManagerService/* wire paths.
+syntax = "proto3";
+
+option go_package = "github.com/espen7/shard/pkg/grpc/gen;shardpb";
+
+// ShardManagerService manages cluster pod membership, shard assignments, health checks, and lifecycle events.
+service ShardManagerService {
+    // GetAssignments returns the current shard assignment snapshot for the requested role (defaults to "default" when role is omitted).
+    rpc GetAssignments (GetAssignmentsRequest) returns (GetAssignmentsResponse) {}
+    // Register validates pod liveness via PodsHealth, registers the pod under its role (replacing any entry at the same address with a different role), persists pods, and schedules rebalancing if any shards are unassigned.
+    rpc Register (RegisterRequest) returns (RegisterResponse) {}
+    // Unregister removes the pod from cluster membership, clears its shard assignments, and immediately triggers rebalancing for its role.
+    rpc Unregister (UnregisterRequest) returns (UnregisterResponse) {}
+    // NotifyUnhealthyPod reports a pod that failed a transport request; the Shard Manager probes it via PodsHealth and unregisters it if confirmed dead.
+    rpc NotifyUnhealthyPod (NotifyUnhealthyPodRequest) returns (NotifyUnhealthyPodResponse) {}
+    // CheckAllPodsHealth probes all currently registered pods concurrently and unregisters any confirmed dead.
+    rpc CheckAllPodsHealth (CheckAllPodsHealthRequest) returns (CheckAllPodsHealthResponse) {}
+    // GetShardingEvents opens a server-streaming subscription of cluster membership, health check, and shard assignment events until the client cancels or the manager closes.
+    rpc GetShardingEvents (GetShardingEventsRequest) returns (stream ShardingEvent) {}
+}
+
+// GetAssignmentsRequest requests the current shard assignment table for a role.
+message GetAssignmentsRequest {
+    // Target role to query; defaults to "default" when omitted.
+    Role role = 1;
+}
+
+// Role identifies an isolation group with independent pod membership, shard assignments, and rebalancing.
+message Role {
+    // Role name (e.g., "default").
+    string name = 1;
+}
+
+// GetAssignmentsResponse carries the shard assignment snapshot for the requested role.
+message GetAssignmentsResponse {
+    // Shard assignment entries for the requested role.
+    repeated Assignment assignments = 1;
+}
+
+// Assignment maps a single shard to its currently assigned pod, if any.
+message Assignment {
+    // 1-based shard identifier (1..NumberOfShards).
+    int32 shard_id = 1;
+    // Owning pod address; omitted when the shard is currently unassigned.
+    optional PodAddress pod = 2;
+}
+
+// PodAddress identifies the network endpoint where a pod serves ShardingService.
+message PodAddress {
+    // Hostname or IP address of the pod.
+    string host = 1;
+    // TCP port serving ShardingService gRPC traffic.
+    int32 port  = 2;
+}
+
+// RegisterRequest registers a pod with the Shard Manager.
+message RegisterRequest {
+    // Metadata of the pod joining the cluster.
+    Pod pod = 1;
+}
+
+// Pod describes a sharding node registered in the cluster.
+message Pod {
+    // Network endpoint serving ShardingService.
+    PodAddress address = 1;
+    // Application/server version used to prioritize newer pods and pause regular rebalancing during mixed-version rolling updates.
+    string version = 2;
+    // Isolation group the pod belongs to; defaults to "default" when omitted.
+    Role role = 3;
+}
+
+// RegisterResponse is the empty acknowledgement returned once the pod is registered and persisted.
+message RegisterResponse {}
+
+// UnregisterRequest requests graceful removal of a pod from the cluster.
+message UnregisterRequest {
+    // Network endpoint of the pod to unregister.
+    PodAddress pod_address = 1;
+}
+
+// UnregisterResponse is the empty acknowledgement returned after unregistering the pod.
+message UnregisterResponse {}
+
+// NotifyUnhealthyPodRequest reports an unresponsive pod encountered during data-plane routing.
+message NotifyUnhealthyPodRequest {
+    // Network endpoint of the pod suspected to be unhealthy.
+    PodAddress pod_address = 1;
+}
+
+// NotifyUnhealthyPodResponse is the empty acknowledgement returned after the health check completes.
+message NotifyUnhealthyPodResponse {}
+
+// CheckAllPodsHealthRequest triggers a cluster-wide health probe across all registered pods.
+message CheckAllPodsHealthRequest {}
+
+// CheckAllPodsHealthResponse is the empty acknowledgement returned once all pod probes finish.
+message CheckAllPodsHealthResponse {}
+
+// GetShardingEventsRequest subscribes to the Shard Manager event stream.
+message GetShardingEventsRequest {}
+
+// ShardingEvent represents a cluster membership, health check, or shard assignment event emitted by the Shard Manager.
+message ShardingEvent {
+    // Concrete event payload.
+    oneof value {
+        // Shards were assigned to a pod.
+        ShardsAssigned shards_assigned      = 1;
+        // Shards were unassigned from a pod.
+        ShardsUnassigned shards_unassigned  = 2;
+        // A pod was registered in the cluster.
+        PodRegistered pod_registered        = 3;
+        // A pod was unregistered from the cluster.
+        PodUnregistered pod_unregistered    = 4;
+        // A pod's liveness was checked by the Shard Manager.
+        PodHealthChecked pod_health_checked = 5;
+    }
+}
+
+// ShardsAssigned indicates that one or more shards were assigned to a pod.
+message ShardsAssigned {
+    // Address of the pod that received the shards.
+    PodAddress pod_address = 1;
+    // Role owning the assigned shards.
+    Role role              = 2;
+    // 1-based shard IDs assigned to the pod.
+    repeated int32 shards  = 3;
+}
+
+// ShardsUnassigned indicates that one or more shards were unassigned from a pod.
+message ShardsUnassigned {
+    // Address of the pod that released the shards.
+    PodAddress pod_address = 1;
+    // Role owning the unassigned shards.
+    Role role              = 2;
+    // 1-based shard IDs unassigned from the pod.
+    repeated int32 shards  = 3;
+}
+
+// PodRegistered indicates that a pod joined the cluster.
+message PodRegistered {
+    // Pod that registered.
+    Pod pod = 1;
+}
+
+// PodUnregistered indicates that a pod was removed from the cluster.
+message PodUnregistered {
+    // Pod that unregistered or was evicted as unhealthy.
+    Pod pod = 1;
+}
+
+// PodHealthChecked indicates that the Shard Manager probed a pod's health.
+message PodHealthChecked {
+    // Pod whose health was checked.
+    Pod pod = 1;
+}

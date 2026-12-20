@@ -1,0 +1,29 @@
+# Binaries and build outputs
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+/bin/
+/dist/
+coverage.*
+
+# IDE and editor directories
+.idea/
+.openidea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment and logs
+.env
+.env.*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
