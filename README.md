@@ -22,6 +22,7 @@ It is inspired by [Akka Cluster Sharding](https://doc.akka.io/docs/akka/current/
 - [Pluggable components](#pluggable-components)
 - [Rebalancing](#rebalancing)
 - [Building and testing](#building-and-testing)
+- [License](#license)
 
 ---
 
@@ -375,3 +376,7 @@ go build ./... && go mod tidy   # or: make build && make tidy
 ```
 
 The test suite exercises entity lifecycles, streaming and cancellation semantics, cluster singletons, topic broadcasts, the rebalancing algorithm, and end-to-end multi-pod TCP gRPC clusters in `test/integration/`.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release notes.

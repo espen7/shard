@@ -22,6 +22,7 @@
 - [可插拔组件](#可插拔组件)
 - [再均衡机制](#再均衡机制)
 - [构建与测试](#构建与测试)
+- [开源协议](#开源协议)
 
 ---
 
@@ -375,3 +376,7 @@ go build ./... && go mod tidy   # 或: make build && make tidy
 ```
 
 测试套件完整覆盖了实体生命周期、流式传输与取消语义、集群单例、主题广播、再均衡算法，以及位于 `test/integration/` 的多 Pod 真实 TCP gRPC 端到端集成测试。
+
+## 开源协议
+
+本项目基于 [Apache License 2.0](LICENSE) 开源发布，版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
