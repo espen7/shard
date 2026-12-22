@@ -141,9 +141,18 @@ func Start(
 		runCancel:      runCancel,
 	}
 
+	type initialRebalance struct {
+		role        shard.Role
+		immediately bool
+	}
+	pendingRebalances := make([]initialRebalance, 0, len(initialStates))
 	m.stateMu.Lock()
 	for role, state := range initialStates {
 		m.recordGaugesLocked(role, state)
+		pendingRebalances = append(pendingRebalances, initialRebalance{
+			role:        role,
+			immediately: len(state.UnassignedShards()) > 0,
+		})
 	}
 	m.stateMu.Unlock()
 
@@ -168,10 +177,9 @@ func Start(
 	})
 
 	// Initial rebalance for recovered roles.
-	for role, state := range initialStates {
-		immediately := len(state.UnassignedShards()) > 0
+	for _, pending := range pendingRebalances {
 		m.spawn(func(ctx context.Context) {
-			m.rebalance(ctx, role, immediately)
+			m.rebalance(ctx, pending.role, pending.immediately)
 		})
 	}
 
