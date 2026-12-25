@@ -3,7 +3,7 @@ module github.com/espen7/shard/pkg/health/k8s
 go 1.26.0
 
 require (
-	github.com/espen7/shard v0.1.0
+	github.com/espen7/shard v0.2.0
 	golang.org/x/sync v0.25.0
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
