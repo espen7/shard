@@ -41,7 +41,7 @@ func newEntityManager[Msg any](
 	cfg Config,
 	opts EntityOptions[Msg],
 ) *entityManager[Msg] {
-	opts.normalize(cfg.EntityMaxIdleTime)
+	opts.normalize(cfg.PassivateIdleEntityAfter)
 	interceptor := ChainInterceptors(cfg.EntityInterceptor, opts.Interceptor)
 
 	reapCtx, reapCancel := context.WithCancel(context.Background())
@@ -67,7 +67,7 @@ func newEntityManager[Msg any](
 }
 
 func (m *entityManager[Msg]) runReaper(ctx context.Context) {
-	maxIdle := m.opts.MaxIdleTime
+	maxIdle := m.opts.PassivateIdleAfter
 	interval := max(maxIdle/10, 10*time.Millisecond)
 	interval = min(interval, 5*time.Second)
 

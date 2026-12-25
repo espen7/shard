@@ -29,7 +29,7 @@
 
 ## 故障检测与自愈
 
-1. 当 Pod 在 `Send` 或流式通信中无法连接目标节点时，`GrpcPods` 会将底层错误转换为 `PodUnavailableError`。
+1. 当 Pod 在 `Ask`、`TellAck` 或流式通信中无法连接目标节点时，`GrpcPods` 会将底层错误转换为 `PodUnavailableError`。
 2. 发送方通过 `ShardManagerClient.NotifyUnhealthyPod` 上报异常节点并自动透明重试。
 3. Manager 调用 `PodsHealth.IsAlive` 复核目标节点状态：
    - 若节点仍存活（例如瞬时网络抖动），则保留该节点。
@@ -41,7 +41,7 @@
 请区分实体逻辑返回的**强类型业务错误**与 `shard` 产生的**集群/传输层错误**：
 
 ```go
-reply, err := shard.Send[guild.Msg, []string](ctx, m, "guild-1", guild.Join{UserID: "u1"})
+reply, err := shard.Ask[guild.Msg, []string](ctx, ref, guild.Join{UserID: "u1"})
 if err != nil {
 	var fullErr *guild.GuildFullError
 	switch {
@@ -62,14 +62,14 @@ if err != nil {
 
 | 错误 | 常见原因 | 处理建议 |
 |---|---|---|
-| `ErrSendTimeout` | 实体处理超过 `SendTimeout` / `ctx` 截止时间，或目标 Pod 持续不可达直至超时。 | 检查 handler 耗时、邮箱积压及目标 Pod 健康状态。 |
+| `ErrAskTimeout` | 实体处理超过 `AskTimeout` / `ctx` 截止时间，或目标 Pod 持续不可达直至超时。 | 检查 handler 耗时、邮箱积压及目标 Pod 健康状态。 |
 | `ErrMailboxFull` | 有界邮箱达到 `MailboxCapacity` 上限。 | 调大 `MailboxCapacity`、优化处理耗时，或在安全前提下提高 `Concurrency`。 |
 | `ErrPodUnavailable` | 目标 Pod 的 gRPC 端口拒绝连接或进程已退出。 | 等待自动重试与故障自愈；排查 Pod 日志与 `PodsHealth`。 |
-| `ErrStreamCancelled` | 进行中的流因再均衡或节点失联而中断。 | 使用 `StreamAutoRestart` / `DuplexAutoRestart` 或携带最后游标重连。 |
+| `ErrStreamCancelled` | 进行中的流因再均衡或节点失联而中断。 | 使用 `AskStreamAutoRestart` / `AskDuplexAutoRestart` 或携带最后游标重连。 |
 | `ErrEntityInterrupted` | 消息处理途中实体因分片卸载或节点关闭而停止。 | 幂等操作可安全重试；关键写入可实现 `UninterruptibleMessage`。 |
 | `ErrMessageDiscarded` | 实体未运行且 `LoadEntity` 返回了 `false`。 | 准入控制拦截的预期行为。 |
 | `ErrSerialization` | 编解码器序列化/反序列化失败。 | 检查所有具体类型是否在全部 Pod 上以相同标签注册。 |
-| `ErrEntityNotManagedByThisPod` | 请求命中了当前不持有目标分片的 Pod。 | 通常会被 `Messenger` 自动重试；若持续出现，检查各 Pod 的 `NumberOfShards` 与 `Role` 是否一致。 |
+| `ErrEntityNotManagedByThisPod` | 请求命中了当前不持有目标分片的 Pod。 | 通常会被 `EntityRef` 自动重试；若持续出现，检查各 Pod 的 `NumberOfShards` 与 `Role` 是否一致。 |
 | `ErrInvalidShardID` | 自定义 `ShardIDFunc` 返回了超出 `1..NumberOfShards` 的值。 | 修正哈希函数，确保返回值满足 `1 <= id <= numberOfShards`。 |
 
 ## 常见问题（FAQ）

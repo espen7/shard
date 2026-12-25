@@ -6,16 +6,16 @@
 
 本章讲解如何定义实体类型、分片哈希、实体生命周期控制以及如何选择合适的消息编解码器（`MessageCodec`）。
 
-## 定义 `EntityType`
+## 定义 `EntityTypeKey`
 
-`EntityType[Msg]` 将唯一的类型名、`MessageCodec[Msg]` 与可选的分片哈希函数绑定在一起：
+`EntityTypeKey[Msg]` 将唯一的类型名、`MessageCodec[Msg]` 与可选的分片哈希函数绑定在一起：
 
 ```go
 // 默认：32 位 FNV-1a 哈希
-var GuildType = shard.NewEntityType("guild", guildCodec)
+var GuildKey = shard.NewEntityTypeKey("guild", guildCodec)
 
 // 可选：使用 JVM String.hashCode() 兼容算法，便于 Go/Scala 混合集群互通
-var LegacyType = shard.NewEntityType(
+var LegacyKey = shard.NewEntityTypeKey(
 	"legacy-guild",
 	guildCodec,
 	shard.WithShardIDFunc[Msg](shard.JavaStringShardID),
@@ -31,7 +31,7 @@ var LegacyType = shard.NewEntityType(
 1. 若配置了 `EntityOptions.LoadEntity`，会先调用它判断是否允许激活该实体；若返回 `false`，消息将被丢弃并返回 `ErrMessageDiscarded`（`*MessageDiscardedError`）。
 2. 调用一次 `BehaviorFunc(ctx, entityID)` 创建 `EntityHandler[Msg]` 与可选的 `cleanup func(context.Context) error` 清理钩子。
 3. 实体持续从邮箱消费消息，直到遇到以下任一情况停止：
-   - **空闲超时**：在 `Config.EntityMaxIdleTime`（默认 `1m`）内无任何活动。
+   - **空闲钝化**：在 `Config.PassivateIdleEntityAfter`（默认 `1m`）内无任何活动，可通过 `EntityOptions.PassivateIdleAfter` 按类型覆盖。
    - **分片卸载**：`ShardManager` 将所属分片迁移至其他 Pod。
    - **优雅退出**：调用 `sharding.Close(ctx)`。
 4. 在释放实体前会执行 `cleanup` 钩子（受 `Config.EntityTerminationTimeout` 限制，默认 `3s`）。
@@ -43,7 +43,7 @@ var LegacyType = shard.NewEntityType(
 ```go
 unreg, err := shard.RegisterEntityWithOptions(
 	sharding,
-	guild.Type,
+	guild.TypeKey,
 	guild.Behavior,
 	shard.EntityOptions[guild.Msg]{
 		MailboxCapacity: 1024, // 默认 DefaultMailboxCapacity (4096)；传入 UnboundedMailbox 表示无界邮箱
@@ -78,7 +78,7 @@ defer unreg()
 
 ## 编解码器（`MessageCodec`）选型
 
-每个 `EntityType` 和 `TopicType` 都需要一个 `MessageCodec[Msg]` 来序列化消息、响应、业务错误与流元素。`shard` 内置三种实现：
+每个 `EntityTypeKey` 和 `TopicTypeKey` 都需要一个 `MessageCodec[Msg]` 来序列化消息、响应、业务错误与流元素。`shard` 内置三种实现：
 
 | 编解码器 | 适用场景 | 错误保留能力 |
 |---|---|---|

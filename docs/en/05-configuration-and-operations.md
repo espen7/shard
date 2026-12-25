@@ -19,9 +19,9 @@ Create defaults with `shard.DefaultConfig()`:
 | `ShardManagerHost` | `"localhost"` | Hostname of the Shard Manager. |
 | `ShardManagerPort` | `8080` | gRPC port of the Shard Manager. |
 | `ServerVersion` | `"1.0.0"` | Version string used for version-aware placement during rolling upgrades. |
-| `EntityMaxIdleTime` | `1m` | Idle duration before an inactive entity is stopped and reaped. |
+| `PassivateIdleEntityAfter` | `1m` | Idle duration before an inactive entity is passivated. |
 | `EntityTerminationTimeout` | `3s` | Grace period for draining and cleaning up entities on stop. |
-| `SendTimeout` | `10s` | Default deadline for `Send` / `SendDiscard` (`shard.NoSendTimeout` disables). |
+| `AskTimeout` | `10s` | Default deadline for `Ask` / `TellAck` (`shard.NoAskTimeout` disables). |
 | `UnregisterRetryInterval` | `3s` | Delay between graceful unregister retries on shutdown. |
 | `UnregisterRetryCount` | `5` | Maximum number of graceful unregister attempts. |
 | `GlobalInterceptor` | zero value | Optional pod-wide `EntityInterceptor[any]`. |

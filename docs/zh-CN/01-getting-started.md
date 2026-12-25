@@ -24,15 +24,16 @@ go get github.com/espen7/shard
 | 术语 | 说明 |
 |---|---|
 | **Entity（实体）** | 由字符串 ID 寻址的有状态执行单元，从有界邮箱中消费消息（默认串行，也可通过 `EntityOptions.Concurrency` 开启并发）。 |
-| **EntityType（实体类型）** | 强类型描述符（`*shard.EntityType[Msg]`），绑定唯一类型名、`MessageCodec[Msg]` 与分片哈希函数。 |
+| **EntityTypeKey（实体类型键）** | 强类型键（`*shard.EntityTypeKey[Msg]`），绑定唯一类型名、`MessageCodec[Msg]` 与分片哈希函数。 |
+| **EntityRef（实体引用）** | 绑定单个实体 ID 的轻量值类型句柄（`shard.EntityRef[Msg]`，通过 `EntityRefFor` 获取）。 |
 | **Shard（分片）** | 一组实体的逻辑桶，编号为 `1..NumberOfShards`。每个实体 ID 会通过确定性哈希（默认 `FNV1aShardID`，也支持 `JavaStringShardID`）映射到唯一分片。 |
 | **Pod（节点）** | 运行 `*shard.Sharding` 的服务进程，托管已分配给它的分片及其中实体。 |
 | **Role（角色）** | 逻辑隔离边界（`shard.Role`），每个 Role 拥有独立的 Pod 成员表、分片分配与再均衡状态。 |
 | **Shard Manager** | 控制面组件（`pkg/manager`），负责维护 Pod 列表、决策分片放置、编排安全移交与清理失效节点。 |
 | **Singleton（集群单例）** | 后台任务（`RegisterSingleton`），保证同一 Role 下仅在持有 `1` 号分片的 Pod 上运行，支持自动故障转移。 |
-| **Topic（广播主题）** | 在同一 Role 的所有 Pod 上运行的广播行为（`*shard.TopicType[Msg]`）。 |
+| **Topic（广播主题）** | 在同一 Role 的所有 Pod 上运行的广播行为（`*shard.TopicTypeKey[Msg]`）。 |
 
-实体会在收到第一条消息时**按需懒加载**启动，并在空闲超时（`EntityMaxIdleTime`）、所属分片迁出或节点优雅退出时自动停止。
+实体会在收到第一条消息时**按需懒加载**启动，并在空闲超时（`PassivateIdleEntityAfter`）后钝化、或在所属分片迁出与节点优雅退出时自动停止。
 
 ## 第一个实体（本地单机内存模式）
 
@@ -72,7 +73,7 @@ func NewCodec() *shard.JSONCodec[Msg] {
 	return c
 }
 
-var Type = shard.NewEntityType("counter", NewCodec())
+var TypeKey = shard.NewEntityTypeKey("counter", NewCodec())
 
 func Behavior(_ context.Context, entityID string) (shard.EntityHandler[Msg], func(context.Context) error, error) {
 	value := 0
@@ -121,14 +122,14 @@ func main() {
 	}
 	defer sharding.Close(context.Background())
 
-	unreg, err := shard.RegisterEntity(sharding, counter.Type, counter.Behavior)
+	unreg, err := shard.RegisterEntity(sharding, counter.TypeKey, counter.Behavior)
 	if err != nil {
 		panic(err)
 	}
 	defer unreg()
 
-	m := shard.NewMessenger(sharding, counter.Type)
-	val, err := shard.Send[counter.Msg, int](ctx, m, "orders", counter.Add{Delta: 5})
+	ref := shard.EntityRefFor(sharding, counter.TypeKey, "orders")
+	val, err := shard.Ask[counter.Msg, int](ctx, ref, counter.Add{Delta: 5})
 	if err != nil {
 		var limitErr *counter.LimitError
 		switch {

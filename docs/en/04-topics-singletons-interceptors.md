@@ -8,12 +8,12 @@ Beyond point-to-point sharded entities, `shard` provides broadcast topics, clust
 
 ## Topics and Broadcasting
 
-Unlike entities (which live on exactly one pod), a `TopicType[Msg]` runs on **every pod in the same `Role`**. Broadcasting fans out a message to all pods listed in the assignment table.
+Unlike entities (which live on exactly one pod), a `TopicTypeKey[Msg]` runs on **every pod in the same `Role`**. Broadcasting fans out a message to all pods listed in the assignment table.
 
 ### Register a topic
 
 ```go
-announcements := shard.NewTopicType("announcements", announcementCodec)
+announcements := shard.NewTopicTypeKey("announcements", announcementCodec)
 
 unreg, err := shard.RegisterTopic(sharding, announcements, func(_ context.Context, topicID string) (shard.EntityHandler[Announce], func(context.Context) error, error) {
 	handler := shard.EntityHandlerFunc[Announce](func(_ context.Context, msg Announce) (any, error) {
@@ -33,8 +33,8 @@ defer unreg()
 ```go
 b := shard.NewBroadcaster(sharding, announcements)
 
-// Fire-and-forget broadcast to all pods
-b.BroadcastDiscard(ctx, "global", Announce{Text: "cache invalidated"})
+// Enqueue-acknowledged broadcast to all pods
+b.BroadcastTellAck(ctx, "global", Announce{Text: "cache invalidated"})
 
 // Collect one typed result per pod (map[shard.PodAddress]Result[Ack])
 results := shard.Broadcast[Announce, Ack](ctx, b, "global", Announce{Text: "ping"})

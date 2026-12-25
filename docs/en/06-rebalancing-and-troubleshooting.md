@@ -29,7 +29,7 @@ Each pod advertises `Config.ServerVersion`. When the manager detects multiple ve
 
 ## Failure Detection and Self-Healing
 
-1. When a pod cannot reach a peer during `Send` or streaming, `GrpcPods` translates the failure into `PodUnavailableError`.
+1. When a pod cannot reach a peer during `Ask`, `TellAck`, or streaming, `GrpcPods` translates the failure into `PodUnavailableError`.
 2. The sender reports the peer via `ShardManagerClient.NotifyUnhealthyPod` and retries transparently.
 3. The manager checks the reported pod using `PodsHealth.IsAlive`.
    - If the pod is still alive (e.g., transient network blip), it is kept.
@@ -41,7 +41,7 @@ Each pod advertises `Config.ServerVersion`. When the manager detects multiple ve
 Distinguish between **typed business errors** returned by your entity and **cluster/transport errors** raised by `shard`:
 
 ```go
-reply, err := shard.Send[guild.Msg, []string](ctx, m, "guild-1", guild.Join{UserID: "u1"})
+reply, err := shard.Ask[guild.Msg, []string](ctx, ref, guild.Join{UserID: "u1"})
 if err != nil {
 	var fullErr *guild.GuildFullError
 	switch {
@@ -62,14 +62,14 @@ if err != nil {
 
 | Error | Typical cause | Action |
 |---|---|---|
-| `ErrSendTimeout` | Entity took longer than `SendTimeout` / `ctx` deadline, or pod was unreachable until timeout. | Check handler latency, mailbox depth, and target pod health. |
+| `ErrAskTimeout` | Entity took longer than `AskTimeout` / `ctx` deadline, or pod was unreachable until timeout. | Check handler latency, mailbox depth, and target pod health. |
 | `ErrMailboxFull` | Bounded mailbox reached `MailboxCapacity`. | Increase `MailboxCapacity`, optimize handler throughput, or enable `Concurrency > 1` where safe. |
 | `ErrPodUnavailable` | Target pod gRPC endpoint refused connections or died. | Wait for retry/self-healing; check pod logs and `PodsHealth`. |
-| `ErrStreamCancelled` | Active stream was interrupted by a rebalance or pod loss. | Use `StreamAutoRestart` / `DuplexAutoRestart` or reopen from the last cursor. |
+| `ErrStreamCancelled` | Active stream was interrupted by a rebalance or pod loss. | Use `AskStreamAutoRestart` / `AskDuplexAutoRestart` or reopen from the last cursor. |
 | `ErrEntityInterrupted` | Entity stopped (unassign/shutdown) while handling a message. | Safe to retry if idempotent; mark critical mutations with `UninterruptibleMessage`. |
 | `ErrMessageDiscarded` | Entity was not running and `LoadEntity` returned `false`. | Expected when admission control rejects activation. |
 | `ErrSerialization` | Codec failed to encode/decode a message, reply, stream item, or error. | Verify every concrete type is registered with identical tags on all pods. |
-| `ErrEntityNotManagedByThisPod` | Request hit a pod that does not currently own the target shard. | Normally retried automatically by `Messenger`; if persistent, verify `NumberOfShards` and `Role` match across pods. |
+| `ErrEntityNotManagedByThisPod` | Request hit a pod that does not currently own the target shard. | Normally retried automatically by `EntityRef`; if persistent, verify `NumberOfShards` and `Role` match across pods. |
 | `ErrInvalidShardID` | Custom `ShardIDFunc` returned a value outside `1..NumberOfShards`. | Fix the hash function to always return `1 <= id <= numberOfShards`. |
 
 ## FAQ & Quick Diagnostics

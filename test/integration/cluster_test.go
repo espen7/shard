@@ -46,7 +46,7 @@ func startTestPod(
 	ctx context.Context,
 	mgrAddr shard.PodAddress,
 	storage shard.Storage,
-	kvType *shard.EntityType[kvMsg],
+	kvKey *shard.EntityTypeKey[kvMsg],
 	version string,
 	numShards int,
 	singletonActive *atomic.Int32,
@@ -77,7 +77,7 @@ func startTestPod(
 	cfg.EntityTerminationTimeout = 200 * time.Millisecond
 	cfg.UnregisterRetryInterval = 20 * time.Millisecond
 	cfg.UnregisterRetryCount = 1
-	cfg.SendTimeout = 2 * time.Second
+	cfg.AskTimeout = 2 * time.Second
 
 	s, err := shard.New(ctx, cfg, storage, pods, mgrClient)
 	if err != nil {
@@ -92,7 +92,7 @@ func startTestPod(
 		})
 	}
 
-	unreg, err := shard.RegisterEntity(s, kvType, func(_ context.Context, _ string) (shard.EntityHandler[kvMsg], func(context.Context) error, error) {
+	unreg, err := shard.RegisterEntity(s, kvKey, func(_ context.Context, _ string) (shard.EntityHandler[kvMsg], func(context.Context) error, error) {
 		var val string
 		return shard.EntityHandlerFunc[kvMsg](func(_ context.Context, msg kvMsg) (any, error) {
 			switch m := msg.(type) {
@@ -171,7 +171,7 @@ func waitCond(t *testing.T, timeout time.Duration, cond func() bool, msg string)
 func TestMultiPodClusterEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	const numShards = 24
-	kvType := shard.NewEntityType("kv", newKVCodec())
+	kvKey := shard.NewEntityTypeKey("kv", newKVCodec())
 
 	storage := shard.NewMemoryStorage()
 	defer storage.Close()
@@ -226,11 +226,11 @@ func TestMultiPodClusterEndToEnd(t *testing.T) {
 	defer stopManager()
 
 	var singletonActive atomic.Int32
-	p1 := startTestPod(t, ctx, mgrAddr, storage, kvType, "1.0.0", numShards, &singletonActive)
+	p1 := startTestPod(t, ctx, mgrAddr, storage, kvKey, "1.0.0", numShards, &singletonActive)
 	defer p1.stopGracefully(ctx)
-	p2 := startTestPod(t, ctx, mgrAddr, storage, kvType, "1.0.0", numShards, &singletonActive)
+	p2 := startTestPod(t, ctx, mgrAddr, storage, kvKey, "1.0.0", numShards, &singletonActive)
 	defer p2.stopGracefully(ctx)
-	p3 := startTestPod(t, ctx, mgrAddr, storage, kvType, "1.0.0", numShards, &singletonActive)
+	p3 := startTestPod(t, ctx, mgrAddr, storage, kvKey, "1.0.0", numShards, &singletonActive)
 	defer p3.stopGracefully(ctx)
 
 	// 1. Verify even distribution across 3 pods (8 shards each) and exactly 1 running singleton.
@@ -242,21 +242,20 @@ func TestMultiPodClusterEndToEnd(t *testing.T) {
 	}, "3 pods converge to 8 shards each with 1 active singleton")
 
 	// 2. Cross-pod routing consistency across all pods.
-	m1 := shard.NewMessenger(p1.sharding, kvType)
-	m2 := shard.NewMessenger(p2.sharding, kvType)
-	m3 := shard.NewMessenger(p3.sharding, kvType)
-
 	for i := range 20 {
 		id := fmt.Sprintf("key-%d", i)
-		owner1, err := shard.Send[kvMsg, string](ctx, m1, id, kvPut{Val: fmt.Sprintf("v-%d", i)})
+		ref1 := shard.EntityRefFor(p1.sharding, kvKey, id)
+		ref2 := shard.EntityRefFor(p2.sharding, kvKey, id)
+		ref3 := shard.EntityRefFor(p3.sharding, kvKey, id)
+		owner1, err := shard.Ask[kvMsg, string](ctx, ref1, kvPut{Val: fmt.Sprintf("v-%d", i)})
 		if err != nil {
 			t.Fatalf("kvPut %s: %v", id, err)
 		}
-		got2, err := shard.Send[kvMsg, string](ctx, m2, id, kvGet{})
+		got2, err := shard.Ask[kvMsg, string](ctx, ref2, kvGet{})
 		if err != nil || got2 != fmt.Sprintf("v-%d", i) {
 			t.Fatalf("kvGet from p2 for %s = %q (err=%v, owner=%s)", id, got2, err, owner1)
 		}
-		got3, err := shard.Send[kvMsg, string](ctx, m3, id, kvGet{})
+		got3, err := shard.Ask[kvMsg, string](ctx, ref3, kvGet{})
 		if err != nil || got3 != fmt.Sprintf("v-%d", i) {
 			t.Fatalf("kvGet from p3 for %s = %q (err=%v)", id, got3, err)
 		}
@@ -284,7 +283,7 @@ func TestMultiPodClusterEndToEnd(t *testing.T) {
 	}, "2 surviving pods converge to 12 shards each and singleton stays active=1")
 
 	// 4. Rolling update: register newer version pod (2.0.0) and verify it receives shards preferentially.
-	p4 := startTestPod(t, ctx, mgrAddr, storage, kvType, "2.0.0", numShards, &singletonActive)
+	p4 := startTestPod(t, ctx, mgrAddr, storage, kvKey, "2.0.0", numShards, &singletonActive)
 	defer p4.stopGracefully(ctx)
 
 	// Kill one older pod abruptly so unassigned shards go strictly to highest version pod (p4).
@@ -294,13 +293,13 @@ func TestMultiPodClusterEndToEnd(t *testing.T) {
 	deadMu.Unlock()
 	killed.killImmediately(ctx)
 
-	// Send a message to trigger unhealthy detection or let health loop catch it, then verify p4 gets unassigned shards.
+	// Ask a message to trigger unhealthy detection or let health loop catch it, then verify p4 gets unassigned shards.
 	survivor := survivors[1]
-	ms := shard.NewMessenger(survivor.sharding, kvType)
-	if _, err := shard.Send[kvMsg, string](ctx, ms, "failover-key", kvPut{Val: "ok"}); err != nil {
-		t.Fatalf("Send after failover should transparently succeed: %v", err)
+	failoverRef := shard.EntityRefFor(survivor.sharding, kvKey, "failover-key")
+	if _, err := shard.Ask[kvMsg, string](ctx, failoverRef, kvPut{Val: "ok"}); err != nil {
+		t.Fatalf("Ask after failover should transparently succeed: %v", err)
 	}
-	if got, err := shard.Send[kvMsg, string](ctx, ms, "failover-key", kvGet{}); err != nil || got != "ok" {
+	if got, err := shard.Ask[kvMsg, string](ctx, failoverRef, kvGet{}); err != nil || got != "ok" {
 		t.Fatalf("kvGet after failover = %q (err=%v)", got, err)
 	}
 
@@ -310,11 +309,12 @@ func TestMultiPodClusterEndToEnd(t *testing.T) {
 
 	// 5. Data-plane continuity: stop ShardManager completely and verify pod-to-pod traffic continues.
 	stopManager()
-	m4 := shard.NewMessenger(p4.sharding, kvType)
-	if _, err := shard.Send[kvMsg, string](ctx, m4, "no-mgr-key", kvPut{Val: "resilient"}); err != nil {
+	noMgrRef4 := shard.EntityRefFor(p4.sharding, kvKey, "no-mgr-key")
+	noMgrRefS := shard.EntityRefFor(survivor.sharding, kvKey, "no-mgr-key")
+	if _, err := shard.Ask[kvMsg, string](ctx, noMgrRef4, kvPut{Val: "resilient"}); err != nil {
 		t.Fatalf("data plane failed after ShardManager stopped: %v", err)
 	}
-	if got, err := shard.Send[kvMsg, string](ctx, ms, "no-mgr-key", kvGet{}); err != nil || got != "resilient" {
+	if got, err := shard.Ask[kvMsg, string](ctx, noMgrRefS, kvGet{}); err != nil || got != "resilient" {
 		t.Fatalf("cross-pod read failed while ShardManager down: %q (err=%v)", got, err)
 	}
 }

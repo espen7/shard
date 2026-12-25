@@ -8,12 +8,12 @@
 
 ## 广播主题（Topic）
 
-与仅存在于单个 Pod 上的实体不同，`TopicType[Msg]` 会运行在同一 `Role` 下的**每一个 Pod** 上。广播会将消息扇出到当前分片分配表中的所有 Pod。
+与仅存在于单个 Pod 上的实体不同，`TopicTypeKey[Msg]` 会运行在同一 `Role` 下的**每一个 Pod** 上。广播会将消息扇出到当前分片分配表中的所有 Pod。
 
 ### 注册 Topic
 
 ```go
-announcements := shard.NewTopicType("announcements", announcementCodec)
+announcements := shard.NewTopicTypeKey("announcements", announcementCodec)
 
 unreg, err := shard.RegisterTopic(sharding, announcements, func(_ context.Context, topicID string) (shard.EntityHandler[Announce], func(context.Context) error, error) {
 	handler := shard.EntityHandlerFunc[Announce](func(_ context.Context, msg Announce) (any, error) {
@@ -33,8 +33,8 @@ defer unreg()
 ```go
 b := shard.NewBroadcaster(sharding, announcements)
 
-// 发后即忘广播到所有 Pod
-b.BroadcastDiscard(ctx, "global", Announce{Text: "cache invalidated"})
+// 带入队确认广播到所有 Pod
+b.BroadcastTellAck(ctx, "global", Announce{Text: "cache invalidated"})
 
 // 收集每个 Pod 的强类型响应（map[shard.PodAddress]Result[Ack]）
 results := shard.Broadcast[Announce, Ack](ctx, b, "global", Announce{Text: "ping"})

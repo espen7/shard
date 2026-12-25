@@ -9,8 +9,8 @@ import (
 var (
 	// ErrMailboxFull is returned when an entity's mailbox has reached capacity.
 	ErrMailboxFull = errors.New("entity mailbox is full")
-	// ErrSendTimeout is returned when a Send or SendDiscard call exceeds its deadline.
-	ErrSendTimeout = errors.New("send timed out")
+	// ErrAskTimeout is returned when an Ask or TellAck call exceeds its deadline.
+	ErrAskTimeout = errors.New("ask timed out")
 	// ErrPodUnavailable is returned when the target pod cannot be reached.
 	ErrPodUnavailable = errors.New("pod is unavailable")
 	// ErrStreamCancelled is returned when an active stream is interrupted.
@@ -60,22 +60,22 @@ func (e *MailboxFullError) Unwrap() error { return ErrMailboxFull }
 // IsClusterError implements ClusterError.
 func (e *MailboxFullError) IsClusterError() bool { return true }
 
-// SendTimeoutError indicates a Send or SendDiscard call exceeded its deadline.
-type SendTimeoutError struct {
+// AskTimeoutError indicates an Ask or TellAck call exceeded its deadline.
+type AskTimeoutError struct {
 	EntityType string
 	EntityID   string
 }
 
 // Error implements the error interface.
-func (e *SendTimeoutError) Error() string {
+func (e *AskTimeoutError) Error() string {
 	return fmt.Sprintf("timeout sending message to %s %s", e.EntityType, e.EntityID)
 }
 
-// Unwrap returns ErrSendTimeout.
-func (e *SendTimeoutError) Unwrap() error { return ErrSendTimeout }
+// Unwrap returns ErrAskTimeout.
+func (e *AskTimeoutError) Unwrap() error { return ErrAskTimeout }
 
 // IsClusterError implements ClusterError.
-func (e *SendTimeoutError) IsClusterError() bool { return true }
+func (e *AskTimeoutError) IsClusterError() bool { return true }
 
 // PodUnavailableError indicates the target pod could not be reached.
 type PodUnavailableError struct {

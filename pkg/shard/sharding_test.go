@@ -80,9 +80,9 @@ func newCounterCodec() *shard.JSONCodec[counterMsg] {
 func testConfig(simulateRemote bool) shard.Config {
 	cfg := shard.DefaultConfig()
 	cfg.NumberOfShards = 10
-	cfg.EntityMaxIdleTime = 200 * time.Millisecond
+	cfg.PassivateIdleEntityAfter = 200 * time.Millisecond
 	cfg.EntityTerminationTimeout = 200 * time.Millisecond
-	cfg.SendTimeout = 500 * time.Millisecond
+	cfg.AskTimeout = 500 * time.Millisecond
 	cfg.RefreshAssignmentsRetryInterval = 20 * time.Millisecond
 	cfg.UnhealthyPodReportInterval = 20 * time.Millisecond
 	cfg.SimulateRemotePods = simulateRemote
@@ -105,9 +105,9 @@ func TestShardingCoreBehavior(t *testing.T) {
 
 func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 	ctx := context.Background()
-	counterType := shard.NewEntityType("counter", newCounterCodec())
+	counterKey := shard.NewEntityTypeKey("counter", newCounterCodec())
 
-	t.Run("unary send, discard, typed business error, and SendStream", func(t *testing.T) {
+	t.Run("ask, tellAck, typed business error, and TellStream", func(t *testing.T) {
 		storage := shard.NewMemoryStorage()
 		defer storage.Close()
 
@@ -118,7 +118,7 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		defer func() { _ = s.Close(ctx) }()
 
 		var cleaned atomic.Int32
-		unreg, err := shard.RegisterEntity(s, counterType, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
+		unreg, err := shard.RegisterEntity(s, counterKey, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
 			var count int
 			handler := shard.EntityHandlerFunc[counterMsg](func(c context.Context, msg counterMsg) (any, error) {
 				switch m := msg.(type) {
@@ -154,52 +154,52 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		}
 		defer unreg()
 
-		m := shard.NewMessenger(s, counterType)
+		ref := shard.EntityRefFor(s, counterKey, "e1")
 
 		// checkOnlyMsg should be discarded when entity is not running.
-		if err := m.SendDiscard(ctx, "e1", checkOnlyMsg{}); err != nil {
-			t.Fatalf("SendDiscard checkOnly should succeed silently, got: %v", err)
+		if err := ref.TellAck(ctx, checkOnlyMsg{}); err != nil {
+			t.Fatalf("TellAck checkOnly should succeed silently, got: %v", err)
 		}
-		if _, err := shard.Send[counterMsg, int](ctx, m, "e1", checkOnlyMsg{}); !errors.Is(err, shard.ErrMessageDiscarded) {
+		if _, err := shard.Ask[counterMsg, int](ctx, ref, checkOnlyMsg{}); !errors.Is(err, shard.ErrMessageDiscarded) {
 			t.Fatalf("expected ErrMessageDiscarded, got: %v", err)
 		}
 
-		// Unary send increments state.
-		got, err := shard.Send[counterMsg, int](ctx, m, "e1", incMsg{Delta: 3})
+		// Ask increments state.
+		got, err := shard.Ask[counterMsg, int](ctx, ref, incMsg{Delta: 3})
 		if err != nil || got != 3 {
 			t.Fatalf("expected 3, got %d (err=%v)", got, err)
 		}
-		if err := m.SendDiscard(ctx, "e1", incMsg{Delta: 2}); err != nil {
-			t.Fatalf("SendDiscard inc: %v", err)
+		if err := ref.TellAck(ctx, incMsg{Delta: 2}); err != nil {
+			t.Fatalf("TellAck inc: %v", err)
 		}
-		got, err = shard.Send[counterMsg, int](ctx, m, "e1", getMsg{})
+		got, err = shard.Ask[counterMsg, int](ctx, ref, getMsg{})
 		if err != nil || got != 5 {
 			t.Fatalf("expected 5, got %d (err=%v)", got, err)
 		}
 
 		// Typed business error survives wire roundtrip.
-		_, err = shard.Send[counterMsg, int](ctx, m, "e1", failTypedMsg{Code: 42})
+		_, err = shard.Ask[counterMsg, int](ctx, ref, failTypedMsg{Code: 42})
 		var be *businessError
 		if !errors.As(err, &be) || be.Code != 42 || shard.IsClusterError(err) {
 			t.Fatalf("expected non-cluster *businessError{Code:42}, got %v", err)
 		}
 
-		// SendStream delivers ordered batch.
+		// TellStream delivers ordered batch.
 		batch := shard.StreamFromSlice([]counterMsg{incMsg{Delta: 1}, incMsg{Delta: 2}, incMsg{Delta: 3}})
-		if err := m.SendStream(ctx, "e1", batch); err != nil {
-			t.Fatalf("SendStream: %v", err)
+		if err := ref.TellStream(ctx, batch); err != nil {
+			t.Fatalf("TellStream: %v", err)
 		}
-		got, err = shard.Send[counterMsg, int](ctx, m, "e1", getMsg{})
+		got, err = shard.Ask[counterMsg, int](ctx, ref, getMsg{})
 		if err != nil || got != 11 {
-			t.Fatalf("expected 11 after SendStream, got %d (err=%v)", got, err)
+			t.Fatalf("expected 11 after TellStream, got %d (err=%v)", got, err)
 		}
 
 		// Panic isolates into ErrEntityDefect, stops entity, and next call starts a fresh instance.
-		_, err = shard.Send[counterMsg, int](ctx, m, "e1", panicMsg{})
+		_, err = shard.Ask[counterMsg, int](ctx, ref, panicMsg{})
 		if !errors.Is(err, shard.ErrEntityDefect) || !shard.IsClusterError(err) {
 			t.Fatalf("expected ErrEntityDefect cluster error, got %v", err)
 		}
-		got, err = shard.Send[counterMsg, int](ctx, m, "e1", getMsg{})
+		got, err = shard.Ask[counterMsg, int](ctx, ref, getMsg{})
 		if err != nil || got != 0 {
 			t.Fatalf("expected fresh entity with count 0 after panic restart, got %d (err=%v)", got, err)
 		}
@@ -213,7 +213,7 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		defer storage.Close()
 
 		cfg := testConfig(simulateRemote)
-		cfg.SendTimeout = 80 * time.Millisecond
+		cfg.AskTimeout = 80 * time.Millisecond
 		s, err := shard.NewLocalSharding(ctx, cfg, storage)
 		if err != nil {
 			t.Fatalf("NewLocalSharding: %v", err)
@@ -222,7 +222,7 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 
 		startedSleep := make(chan struct{}, 4)
 		var uninterruptibleDone atomic.Bool
-		unreg, err := shard.RegisterEntity(s, counterType, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
+		unreg, err := shard.RegisterEntity(s, counterKey, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
 			handler := shard.EntityHandlerFunc[counterMsg](func(c context.Context, msg counterMsg) (any, error) {
 				switch m := msg.(type) {
 				case sleepMsg:
@@ -261,19 +261,19 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		}
 		defer unreg()
 
-		m := shard.NewMessenger(s, counterType)
+		ref2 := shard.EntityRefFor(s, counterKey, "e2")
 
 		// Saturate mailbox capacity=2 while entity is blocked in sleepMsg.
 		var wg sync.WaitGroup
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _ = shard.Send[counterMsg, int](ctx, m, "e2", sleepMsg{Duration: 300 * time.Millisecond})
+			_, _ = shard.Ask[counterMsg, int](ctx, ref2, sleepMsg{Duration: 300 * time.Millisecond})
 		}()
 		<-startedSleep
 
 		// ConcurrentMessage bypasses sequential mailbox wait and succeeds immediately.
-		cGot, err := shard.Send[counterMsg, int](ctx, m, "e2", concurrentGetMsg{})
+		cGot, err := shard.Ask[counterMsg, int](ctx, ref2, concurrentGetMsg{})
 		if err != nil || cGot != 77 {
 			t.Fatalf("concurrent message should succeed while sequential is busy, got %d (err=%v)", cGot, err)
 		}
@@ -282,27 +282,29 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _ = shard.Send[counterMsg, int](ctx, m, "e2", sleepMsg{Duration: 20 * time.Millisecond})
+			_, _ = shard.Ask[counterMsg, int](ctx, ref2, sleepMsg{Duration: 20 * time.Millisecond})
 		}()
 		time.Sleep(15 * time.Millisecond)
 
-		_, fullErr := shard.Send[counterMsg, int](ctx, m, "e2", getMsg{})
-		if !errors.Is(fullErr, shard.ErrMailboxFull) && !errors.Is(fullErr, shard.ErrSendTimeout) {
+		_, fullErr := shard.Ask[counterMsg, int](ctx, ref2, getMsg{})
+		if !errors.Is(fullErr, shard.ErrMailboxFull) && !errors.Is(fullErr, shard.ErrAskTimeout) {
 			t.Fatalf("expected ErrMailboxFull, got %v", fullErr)
 		}
 		wg.Wait()
 
-		// Timeout on regular Send returns SendTimeoutError.
-		_, toErr := shard.Send[counterMsg, int](ctx, m, "e2-timeout", sleepMsg{Duration: 250 * time.Millisecond})
-		if !errors.Is(toErr, shard.ErrSendTimeout) {
-			t.Fatalf("expected ErrSendTimeout, got %v", toErr)
+		// Timeout on regular Ask returns AskTimeoutError.
+		ref2Timeout := shard.EntityRefFor(s, counterKey, "e2-timeout")
+		_, toErr := shard.Ask[counterMsg, int](ctx, ref2Timeout, sleepMsg{Duration: 250 * time.Millisecond})
+		if !errors.Is(toErr, shard.ErrAskTimeout) {
+			t.Fatalf("expected ErrAskTimeout, got %v", toErr)
 		}
 
 		// Uninterruptible message finishes inside entity even though caller timed out.
 		if !simulateRemote {
-			_, uErr := shard.Send[counterMsg, int](ctx, m, "e3", uninterruptibleSleepMsg{Duration: 130 * time.Millisecond})
-			if !errors.Is(uErr, shard.ErrSendTimeout) {
-				t.Fatalf("expected ErrSendTimeout for caller, got %v", uErr)
+			ref3 := shard.EntityRefFor(s, counterKey, "e3")
+			_, uErr := shard.Ask[counterMsg, int](ctx, ref3, uninterruptibleSleepMsg{Duration: 130 * time.Millisecond})
+			if !errors.Is(uErr, shard.ErrAskTimeout) {
+				t.Fatalf("expected ErrAskTimeout for caller, got %v", uErr)
 			}
 			time.Sleep(100 * time.Millisecond)
 			if !uninterruptibleDone.Load() {
@@ -316,7 +318,7 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		defer storage.Close()
 
 		cfg := testConfig(simulateRemote)
-		cfg.EntityMaxIdleTime = 80 * time.Millisecond
+		cfg.PassivateIdleEntityAfter = 80 * time.Millisecond
 
 		var events []string
 		var evMu sync.Mutex
@@ -345,7 +347,7 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		}
 		defer func() { _ = s.Close(ctx) }()
 
-		unreg, err := shard.RegisterEntity(s, counterType, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
+		unreg, err := shard.RegisterEntity(s, counterKey, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
 			return shard.EntityHandlerFunc[counterMsg](func(_ context.Context, msg counterMsg) (any, error) {
 				switch m := msg.(type) {
 				case streamCountMsg:
@@ -390,12 +392,12 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 		}
 		defer unreg()
 
-		m := shard.NewMessenger(s, counterType)
+		refS1 := shard.EntityRefFor(s, counterKey, "s1")
 
 		// Stream
-		rs, err := shard.OpenStream[counterMsg, int](ctx, m, "s1", streamCountMsg{From: 1, To: 4})
+		rs, err := shard.AskStream[counterMsg, int](ctx, refS1, streamCountMsg{From: 1, To: 4})
 		if err != nil {
-			t.Fatalf("OpenStream: %v", err)
+			t.Fatalf("AskStream: %v", err)
 		}
 		var nums []int
 		for v, iterErr := range rs.All(ctx) {
@@ -410,9 +412,9 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 
 		// Duplex
 		inStream := shard.StreamFromSlice([]string{"a", "b"})
-		ds, err := shard.OpenDuplex[counterMsg, string, string](ctx, m, "s1", duplexEchoMsg{}, inStream)
+		ds, err := shard.AskDuplex[counterMsg, string, string](ctx, refS1, duplexEchoMsg{}, inStream)
 		if err != nil {
-			t.Fatalf("OpenDuplex: %v", err)
+			t.Fatalf("AskDuplex: %v", err)
 		}
 		var echoed []string
 		for v, iterErr := range ds.All(ctx) {
@@ -425,15 +427,15 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 			t.Fatalf("unexpected duplex items: %v", echoed)
 		}
 
-		// Wait for idle reaper to stop entity s1.
+		// Wait for idle reaper to passivate entity s1.
 		deadline := time.Now().Add(time.Second)
 		for time.Now().Before(deadline) {
-			if len(s.LocalEntities(counterType)) == 0 {
+			if len(s.LocalEntities(counterKey)) == 0 {
 				break
 			}
 			time.Sleep(15 * time.Millisecond)
 		}
-		if got := s.LocalEntities(counterType); len(got) != 0 {
+		if got := s.LocalEntities(counterKey); len(got) != 0 {
 			t.Fatalf("expected reaper to stop idle entity s1, still running: %v", got)
 		}
 
@@ -448,7 +450,7 @@ func runShardingBehaviorSuite(t *testing.T, simulateRemote bool) {
 
 func TestShardingSingletonAndAssignmentRaces(t *testing.T) {
 	ctx := context.Background()
-	counterType := shard.NewEntityType("counter", newCounterCodec())
+	counterKey := shard.NewEntityTypeKey("counter", newCounterCodec())
 
 	t.Run("singleton stops on unregister and slow stop does not block unregister", func(t *testing.T) {
 		storage := shard.NewMemoryStorage()
@@ -552,11 +554,11 @@ func TestShardingSingletonAndAssignmentRaces(t *testing.T) {
 		}
 		defer func() { _ = s.Close(ctx) }()
 
-		m := shard.NewMessenger(s, counterType)
+		ref := shard.EntityRefFor(s, counterKey, "d1")
 		in := shard.StreamFromSlice([]string{"hello"})
-		ds, err := shard.OpenDuplex[counterMsg, string, string](ctx, m, "d1", duplexEchoMsg{}, in)
+		ds, err := shard.AskDuplex[counterMsg, string, string](ctx, ref, duplexEchoMsg{}, in)
 		if err != nil {
-			t.Fatalf("OpenDuplex: %v", err)
+			t.Fatalf("AskDuplex: %v", err)
 		}
 		_, iterErr := ds.Next(ctx)
 		if !errors.Is(iterErr, shard.ErrStreamCancelled) {
@@ -567,7 +569,7 @@ func TestShardingSingletonAndAssignmentRaces(t *testing.T) {
 		}
 	})
 
-	t.Run("StreamAutoRestart resumes from last seen cursor", func(t *testing.T) {
+	t.Run("AskStreamAutoRestart resumes from last seen cursor", func(t *testing.T) {
 		storage := shard.NewMemoryStorage()
 		defer storage.Close()
 
@@ -579,7 +581,7 @@ func TestShardingSingletonAndAssignmentRaces(t *testing.T) {
 		defer func() { _ = s.Close(ctx) }()
 
 		var failOnce atomic.Bool
-		unreg, err := shard.RegisterEntity(s, counterType, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
+		unreg, err := shard.RegisterEntity(s, counterKey, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
 			return shard.EntityHandlerFunc[counterMsg](func(_ context.Context, msg counterMsg) (any, error) {
 				m := msg.(streamCountMsg)
 				return shard.Streamed[int]{
@@ -602,15 +604,15 @@ func TestShardingSingletonAndAssignmentRaces(t *testing.T) {
 		}
 		defer unreg()
 
-		m := shard.NewMessenger(s, counterType)
-		rs := shard.StreamAutoRestart(ctx, m, "auto1", 1,
+		ref := shard.EntityRefFor(s, counterKey, "auto1")
+		rs := shard.AskStreamAutoRestart(ctx, ref, 1,
 			func(cursor int) counterMsg { return streamCountMsg{From: cursor, To: 5} },
 			func(_ int, item int) int { return item + 1 },
 		)
 		var got []int
 		for v, iterErr := range rs.All(ctx) {
 			if iterErr != nil {
-				t.Fatalf("StreamAutoRestart error: %v", iterErr)
+				t.Fatalf("AskStreamAutoRestart error: %v", iterErr)
 			}
 			got = append(got, v)
 		}

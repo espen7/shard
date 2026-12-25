@@ -24,15 +24,16 @@ go get github.com/espen7/shard
 | Term | Description |
 |---|---|
 | **Entity** | A stateful actor addressed by a string ID. It processes messages from a bounded mailbox (sequentially by default, or concurrently via `EntityOptions.Concurrency`). |
-| **EntityType** | A typed key (`*shard.EntityType[Msg]`) binding an entity family to its unique name, `MessageCodec[Msg]`, and shard hash function. |
+| **EntityTypeKey** | A typed key (`*shard.EntityTypeKey[Msg]`) binding an entity family to its unique name, `MessageCodec[Msg]`, and shard hash function. |
+| **EntityRef** | A lightweight value handle (`shard.EntityRef[Msg]`, obtained via `EntityRefFor`) targeting a single entity ID. |
 | **Shard** | A logical bucket numbered `1..NumberOfShards`. Every entity ID hashes deterministically (`FNV1aShardID` by default, or `JavaStringShardID`) to exactly one shard. |
 | **Pod** | A running service process (`*shard.Sharding`) that owns assigned shards and hosts their entities. |
 | **Role** | An isolation boundary (`shard.Role`). Each role has independent pod membership, shard assignments, and rebalancing. |
 | **Shard Manager** | The control-plane component (`pkg/manager`) that tracks pods, decides shard placement, orchestrates safe handoffs, and sweeps dead pods. |
 | **Singleton** | A background function (`RegisterSingleton`) guaranteed to run only on the pod owning shard `1`, with automatic failover. |
-| **Topic** | A broadcast behavior (`*shard.TopicType[Msg]`) hosted on every pod in the role. |
+| **Topic** | A broadcast behavior (`*shard.TopicTypeKey[Msg]`) hosted on every pod in the role. |
 
-An entity is started **lazily** on its first message and stopped when idle (`EntityMaxIdleTime`), when its shard moves away, or during graceful shutdown.
+An entity is started **lazily** on its first message and passivated when idle (`PassivateIdleEntityAfter`), stopped when its shard moves away, or during graceful shutdown.
 
 ## Your First Entity (Local In-Process Runtime)
 
@@ -72,7 +73,7 @@ func NewCodec() *shard.JSONCodec[Msg] {
 	return c
 }
 
-var Type = shard.NewEntityType("counter", NewCodec())
+var TypeKey = shard.NewEntityTypeKey("counter", NewCodec())
 
 func Behavior(_ context.Context, entityID string) (shard.EntityHandler[Msg], func(context.Context) error, error) {
 	value := 0
@@ -121,14 +122,14 @@ func main() {
 	}
 	defer sharding.Close(context.Background())
 
-	unreg, err := shard.RegisterEntity(sharding, counter.Type, counter.Behavior)
+	unreg, err := shard.RegisterEntity(sharding, counter.TypeKey, counter.Behavior)
 	if err != nil {
 		panic(err)
 	}
 	defer unreg()
 
-	m := shard.NewMessenger(sharding, counter.Type)
-	val, err := shard.Send[counter.Msg, int](ctx, m, "orders", counter.Add{Delta: 5})
+	ref := shard.EntityRefFor(sharding, counter.TypeKey, "orders")
+	val, err := shard.Ask[counter.Msg, int](ctx, ref, counter.Add{Delta: 5})
 	if err != nil {
 		var limitErr *counter.LimitError
 		switch {

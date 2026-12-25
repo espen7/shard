@@ -7,15 +7,15 @@ import (
 	"github.com/espen7/shard/pkg/shard"
 )
 
-func BenchmarkMessengerSendLocal(b *testing.B) {
-	benchmarkMessengerSend(b, false)
+func BenchmarkEntityRefAskLocal(b *testing.B) {
+	benchmarkEntityRefAsk(b, false)
 }
 
-func BenchmarkMessengerSendSimulateRemote(b *testing.B) {
-	benchmarkMessengerSend(b, true)
+func BenchmarkEntityRefAskSimulateRemote(b *testing.B) {
+	benchmarkEntityRefAsk(b, true)
 }
 
-func benchmarkMessengerSend(b *testing.B, simulateRemote bool) {
+func benchmarkEntityRefAsk(b *testing.B, simulateRemote bool) {
 	ctx := context.Background()
 	storage := shard.NewMemoryStorage()
 	defer storage.Close()
@@ -28,8 +28,8 @@ func benchmarkMessengerSend(b *testing.B, simulateRemote bool) {
 	}
 	defer func() { _ = s.Close(ctx) }()
 
-	entityType := shard.NewEntityType("bench", newCounterCodec())
-	unreg, err := shard.RegisterEntity(s, entityType, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
+	counterKey := shard.NewEntityTypeKey("bench", newCounterCodec())
+	unreg, err := shard.RegisterEntity(s, counterKey, func(_ context.Context, _ string) (shard.EntityHandler[counterMsg], func(context.Context) error, error) {
 		var count int
 		return shard.EntityHandlerFunc[counterMsg](func(_ context.Context, msg counterMsg) (any, error) {
 			if m, ok := msg.(incMsg); ok {
@@ -43,17 +43,17 @@ func benchmarkMessengerSend(b *testing.B, simulateRemote bool) {
 	}
 	defer unreg()
 
-	m := shard.NewMessenger(s, entityType)
+	ref := shard.EntityRefFor(s, counterKey, "bench-1")
 	// Warm up entity.
-	if _, err := shard.Send[counterMsg, int](ctx, m, "bench-1", incMsg{Delta: 1}); err != nil {
+	if _, err := shard.Ask[counterMsg, int](ctx, ref, incMsg{Delta: 1}); err != nil {
 		b.Fatalf("warmup failed: %v", err)
 	}
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		if _, err := shard.Send[counterMsg, int](ctx, m, "bench-1", incMsg{Delta: 1}); err != nil {
-			b.Fatalf("Send failed: %v", err)
+		if _, err := shard.Ask[counterMsg, int](ctx, ref, incMsg{Delta: 1}); err != nil {
+			b.Fatalf("Ask failed: %v", err)
 		}
 	}
 }

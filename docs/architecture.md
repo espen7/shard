@@ -16,7 +16,7 @@ English | [简体中文](architecture.zh-CN.md)
 - **Sharding (`pkg/shard`)**:
   - Loads initial assignments from `ShardManagerClient.GetAssignments` (CAS-guarded against concurrent `HandleAssign`/`HandleUnassign`) and watches updates via `Storage.WatchAssignments`.
   - Routes messages directly to the pod owning `ShardID(entityID, NumberOfShards)`. Defaults to `FNV1aShardID`, with `JavaStringShardID` available for mixed-cluster compatibility.
-  - Hosts `EntityType` and `TopicType` instances via per-type `entityManager`s with sequential or concurrent mailboxes, `MailboxCapacity` limits, `LoadEntity` admission, `ConcurrentMessage` / `UninterruptibleMessage` handling, `EntityInterceptor` hooks, and idle entity reaping.
+  - Hosts `EntityTypeKey` and `TopicTypeKey` instances via per-type `entityManager`s with sequential or concurrent mailboxes, `MailboxCapacity` limits, `LoadEntity` admission, `ConcurrentMessage` / `UninterruptibleMessage` handling, `EntityInterceptor` hooks, and idle passivation.
   - Manages cluster singletons on the pod holding shard `1` while not shutting down.
 
 - **Transport (`pkg/grpc`)**:

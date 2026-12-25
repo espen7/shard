@@ -33,25 +33,26 @@ If you know Akka Cluster Sharding, the mental model maps directly:
 | shard | Akka equivalent | Description |
 |---|---|---|
 | **Entity** | Sharded actor | A stateful unit addressed by a string ID. It drains messages from a bounded mailbox (sequential by default, or concurrent via `EntityOptions.Concurrency`). |
-| **EntityType** | Entity type key | A typed key (`*EntityType[Msg]`) binding an entity family to its name, `MessageCodec[Msg]`, and shard hash function. |
+| **EntityTypeKey** | Entity type key | A typed key (`*EntityTypeKey[Msg]`) binding an entity family to its name, `MessageCodec[Msg]`, and shard hash function. |
+| **EntityRef** | EntityRef | A lightweight value handle (`EntityRef[Msg]`, obtained via `EntityRefFor`) targeting a single entity ID. |
 | **Shard** | Shard | A bucket of entities (`1..NumberOfShards`). An entity ID hashes deterministically (`FNV1aShardID` by default, or `JavaStringShardID`) to exactly one shard. |
 | **Pod** | Cluster node | A process (`*shard.Sharding`) that hosts assigned shards and their entities. |
 | **Role** | Cluster node role | An isolation boundary (`shard.Role`) with independent pod membership, shard assignments, and rebalancing. |
 | **Shard Manager** | Shard coordinator | The control-plane component (`pkg/manager`) that decides which pod owns which shard, orchestrates rebalancing, and sweeps dead pods. |
 | **Singleton** | Cluster Singleton | A background function (`RegisterSingleton`) guaranteed to run only on the pod holding shard `1`, with automatic failover. |
-| **Topic** | Distributed Pub/Sub | A behavior (`*TopicType[Msg]`) registered on every pod; broadcasts fan out to all pods in the role. |
+| **Topic** | Distributed Pub/Sub | A behavior (`*TopicTypeKey[Msg]`) registered on every pod; broadcasts fan out to all pods in the role. |
 
-An entity is started **lazily** on its first message (optionally gated by `EntityOptions.LoadEntity`) and stopped when idle (`EntityMaxIdleTime`), when its shard moves, or on graceful shutdown.
+An entity is started **lazily** on its first message (optionally gated by `EntityOptions.LoadEntity`) and passivated when idle (`PassivateIdleEntityAfter`), stopped when its shard moves, or on graceful shutdown.
 
 ## Features
 
-- **Location-transparent messaging** — send to an entity by `(EntityType, entityID)`; routing to the owning pod is automatic, with transparent retries while a shard is in flight.
+- **Location-transparent messaging** — obtain an `EntityRef` via `EntityRefFor(sharding, typeKey, entityID)`; routing to the owning pod is automatic, with transparent retries while a shard is in flight.
 - **Single-writer guarantee** — `ShardManager` drains and unassigns a shard from its old pod before assigning it to a new one, so an entity never runs in two places at once.
-- **Request / response & fire-and-forget** — `Send` waits for a typed reply (preserving typed business errors via `errors.As` vs. `ClusterError` via `IsClusterError`); `SendDiscard` returns once enqueued.
-- **Streaming in both directions** — receive a stream of responses (`OpenStream`), push a stream of messages (`SendStream`), or do both (`OpenDuplex`) via `Stream[T]` and `stream.All(ctx)`.
-- **Auto-restarting streams** — `StreamAutoRestart` and `DuplexAutoRestart` transparently resume from a caller-managed cursor when `ErrStreamCancelled` occurs during rebalancing.
+- **Request / response & fire-and-forget** — `Ask` waits for a typed reply (preserving typed business errors via `errors.As` vs. `ClusterError` via `IsClusterError`); `Tell` sends fire-and-forget over the persistent `SendBatch` stream; `TellAck` waits for enqueue acknowledgement.
+- **Streaming in both directions** — receive a stream of responses (`AskStream`), push a stream of messages (`TellStream`), or do both (`AskDuplex`) via `Stream[T]` and `stream.All(ctx)`.
+- **Auto-restarting streams** — `AskStreamAutoRestart` and `AskDuplexAutoRestart` transparently resume from a caller-managed cursor when `ErrStreamCancelled` occurs during rebalancing.
 - **Cluster singletons** — run background processes via `RegisterSingleton` on the pod owning shard `1`, with automatic failover.
-- **Topics & broadcast** — deliver a message to every pod hosting a `TopicType` (`BroadcastDiscard`) or collect one typed result per pod (`Broadcast`).
+- **Topics & broadcast** — deliver a message to every pod hosting a `TopicTypeKey` (`BroadcastTellAck`) or collect one typed result per pod (`Broadcast`).
 - **Role isolation & graceful rebalancing** — per-`Role` isolation (mismatched assign/unassign requests rejected with `codes.FailedPrecondition`), version-aware placement during rolling upgrades, `PodsHealth` checks, and self-healing.
 - **Rich entity runtime** — bounded mailboxes (`DefaultMailboxCapacity = 4096` or `UnboundedMailbox`), `ConcurrentMessage` / `UninterruptibleMessage` message traits, global & per-entity `EntityInterceptor` (`AroundEntity`, `AroundMessage`), and idle reaping.
 - **Pluggable everything** — storage, codecs, transport, pod health checks, and metrics are interfaces with built-in implementations.
@@ -91,7 +92,7 @@ An entity is started **lazily** on its first message (optionally gated by `Entit
 
 | Package / Path | Purpose |
 |---|---|
-| `pkg/shard` | Core types, errors, `Stream[T]`, codecs (`JSONCodec`, `ProtoCodec`, `UniformCodec`), `Sharding` runtime, `Messenger`, `Broadcaster`, `MemoryStorage`, and local test helpers (`NewLocalSharding`, `LocalPods`). |
+| `pkg/shard` | Core types, errors, `Stream[T]`, codecs (`JSONCodec`, `ProtoCodec`, `UniformCodec`), `Sharding` runtime, `EntityRef`, `Broadcaster`, `MemoryStorage`, and local test helpers (`NewLocalSharding`, `LocalPods`). |
 | `pkg/manager` | `ShardManager` lifecycle, startup recovery, `PodsHealth` sweeps, and rolling-update-aware rebalancing orchestrator. |
 | `pkg/grpc` | gRPC transport (`GrpcPods`, `ShardingServer`, `ManagerClient`, `ManagerServer`) with reflection and gRPC health checking, plus `pkg/grpc/gen/` generated bindings. |
 | `pkg/storage/redis` | Redis-backed `Storage` using hashes, Lua atomic pod replacement, and Pub/Sub assignment notifications. |
@@ -113,7 +114,7 @@ go get github.com/espen7/shard
 
 ### Define an entity
 
-An entity is a message interface, a `MessageCodec`, a typed `*EntityType[Msg]`, and a `BehaviorFunc` returning an `EntityHandler`:
+An entity is a message interface, a `MessageCodec`, a typed `*EntityTypeKey[Msg]`, and a `BehaviorFunc` returning an `EntityHandler`:
 
 ```go
 package guild
@@ -148,7 +149,7 @@ func NewCodec() *shard.JSONCodec[Msg] {
 	return c
 }
 
-var Type = shard.NewEntityType("guild", NewCodec())
+var TypeKey = shard.NewEntityTypeKey("guild", NewCodec())
 
 func Behavior(_ context.Context, entityID string) (shard.EntityHandler[Msg], func(context.Context) error, error) {
 	members := make([]string, 0)
@@ -189,21 +190,21 @@ if err != nil {
 }
 defer sharding.Close(context.Background())
 
-unreg, err := shard.RegisterEntity(sharding, guild.Type, guild.Behavior)
+unreg, err := shard.RegisterEntity(sharding, guild.TypeKey, guild.Behavior)
 if err != nil {
 	return err
 }
 defer unreg()
 
-m := shard.NewMessenger(sharding, guild.Type)
-members, err := shard.Send[guild.Msg, []string](ctx, m, "guild1", guild.Join{UserID: "user1"})
+ref := shard.EntityRefFor(sharding, guild.TypeKey, "guild1")
+members, err := shard.Ask[guild.Msg, []string](ctx, ref, guild.Join{UserID: "user1"})
 if err != nil {
 	var fullErr *guild.GuildFullError
 	switch {
 	case errors.As(err, &fullErr):
 		// Typed business error returned by the entity
 	case shard.IsClusterError(err):
-		// Cluster/transport failure (e.g. ErrSendTimeout, ErrMailboxFull)
+		// Cluster/transport failure (e.g. ErrAskTimeout, ErrMailboxFull)
 	}
 }
 _ = members
@@ -230,16 +231,19 @@ go run ./cmd/shard-manager -port 8080 -shards 300 -storage memory -health local
 ## Messaging patterns
 
 ```go
-m := shard.NewMessenger(sharding, MyEntityType)
+ref := shard.EntityRefFor(sharding, MyEntityTypeKey, "id")
 
-// Fire-and-forget (returns once enqueued in the entity's mailbox)
-err := m.SendDiscard(ctx, "id", DoSomething{})
+// Fire-and-forget (enqueues onto the transport without waiting for remote ACK)
+err := ref.Tell(ctx, DoSomething{})
+
+// Enqueue-acknowledged tell (returns once enqueued in the entity's mailbox)
+err = ref.TellAck(ctx, DoSomething{})
 
 // Request / response (waits for the entity's typed reply)
-res, err := shard.Send[MyMsg, Res](ctx, m, "id", Ask{})
+res, err := shard.Ask[MyMsg, Res](ctx, ref, Ask{})
 
 // Server-streaming: entity emits a Stream[Event] via shard.Streamed[Event]
-stream, err := shard.OpenStream[MyMsg, Event](ctx, m, "id", Subscribe{})
+stream, err := shard.AskStream[MyMsg, Event](ctx, ref, Subscribe{})
 if err == nil {
 	for ev, iterErr := range stream.All(ctx) {
 		if iterErr != nil {
@@ -250,30 +254,30 @@ if err == nil {
 }
 
 // Client-streaming: push a Stream[MyMsg] into an entity
-err = m.SendStream(ctx, "id", shard.StreamFromSlice([]MyMsg{EventMsg(1), EventMsg(2)}))
+err = ref.TellStream(ctx, shard.StreamFromSlice([]MyMsg{EventMsg(1), EventMsg(2)}))
 
 // Bidirectional streaming: entity handles shard.Duplex[In, Event]
-duplex, err := shard.OpenDuplex[MyMsg, In, Event](ctx, m, "id", OpenChat{}, inStream)
+duplex, err := shard.AskDuplex[MyMsg, In, Event](ctx, ref, OpenChat{}, inStream)
 
 // Auto-restarting stream: resumes from a cursor if ErrStreamCancelled occurs mid-stream
-resumed := shard.StreamAutoRestart[MyMsg, int64, Event](
-	ctx, m, "id", 0,
+resumed := shard.AskStreamAutoRestart[MyMsg, int64, Event](
+	ctx, ref, 0,
 	func(cursor int64) MyMsg { return ReadFrom{Offset: cursor} },
 	func(_ int64, ev Event) int64 { return ev.Offset },
 )
-// Use shard.DuplexAutoRestart for auto-restarting bidirectional streams.
+// Use shard.AskDuplexAutoRestart for auto-restarting bidirectional streams.
 ```
 
 Broadcast to every pod hosting a topic, and cluster singletons:
 
 ```go
 // Topic running on every pod in the role
-announcements := shard.NewTopicType("announcements", codec)
+announcements := shard.NewTopicTypeKey("announcements", codec)
 unregTopic, err := shard.RegisterTopic(sharding, announcements, topicBehavior)
 defer unregTopic()
 
 broadcaster := shard.NewBroadcaster(sharding, announcements)
-broadcaster.BroadcastDiscard(ctx, "news", Announce{Text: "deploy finished"})
+broadcaster.BroadcastTellAck(ctx, "news", Announce{Text: "deploy finished"})
 perPod := shard.Broadcast[Announce, Ack](ctx, broadcaster, "news", Ping{})
 
 // Cluster singleton: runs only on the pod owning shard 1, fails over automatically
@@ -293,9 +297,9 @@ Pod-side ([`Config`](pkg/shard/config.go)):
 | `SelfHost` / `ShardingPort` | `"localhost"` / `54321` | This pod's advertised address and gRPC port. |
 | `ShardManagerHost` / `ShardManagerPort` | `"localhost"` / `8080` | Shard Manager gRPC endpoint. |
 | `ServerVersion` | `"1.0.0"` | Used for version-aware placement during rolling upgrades. |
-| `EntityMaxIdleTime` | `1m` | Idle duration before an inactive entity is reaped. |
+| `PassivateIdleEntityAfter` | `1m` | Idle duration before an inactive entity is passivated. |
 | `EntityTerminationTimeout` | `3s` | Grace period for draining entities before cancelling. |
-| `SendTimeout` | `10s` | Default `Send` / `SendDiscard` deadline (`NoSendTimeout` disables). |
+| `AskTimeout` | `10s` | Default `Ask` / `TellAck` deadline (`NoAskTimeout` disables). |
 | `UnregisterRetryInterval` / `UnregisterRetryCount` | `3s` / `5` | Retry settings for graceful pod unregistration. |
 
 Manager-side ([`Config`](pkg/manager/config.go)):
@@ -348,7 +352,7 @@ The Shard Manager keeps each `Role` balanced while preserving the single-writer 
 1. **Placement & rolling upgrades** — unassigned shards are placed first; then at most `RebalanceRate` of shards move per pass to even out load. During a rolling upgrade (mixed `ServerVersion` values), regular rebalancing pauses and unassigned shards go to the highest-version pods first.
 2. **Safe handoff** — before assigning a shard to a new pod, the manager pings involved pods, calls `UnassignShards` on the old pod first (draining and stopping its local entities), and calls `AssignShards` only for shards whose unassignment succeeded.
 3. **Self-healing** — failed sends report the target pod via `NotifyUnhealthyPod`; the manager checks it through `PodsHealth`, unregisters it only when confirmed dead, and rebalances its shards onto surviving pods.
-4. **Streaming during moves** — an active stream interrupted by a rebalance or pod loss surfaces `ErrStreamCancelled`, which `StreamAutoRestart` and `DuplexAutoRestart` use to resume automatically from the last cursor.
+4. **Streaming during moves** — an active stream interrupted by a rebalance or pod loss surfaces `ErrStreamCancelled`, which `AskStreamAutoRestart` and `AskDuplexAutoRestart` use to resume automatically from the last cursor.
 
 ## Building and testing
 

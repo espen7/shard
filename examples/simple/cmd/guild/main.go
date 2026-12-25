@@ -48,7 +48,7 @@ func main() {
 	}
 	defer func() { _ = sharding.Close(context.Background()) }()
 
-	unregEntity, err := shard.RegisterEntity(sharding, guild.Type, guild.Behavior)
+	unregEntity, err := shard.RegisterEntity(sharding, guild.TypeKey, guild.Behavior)
 	if err != nil {
 		logger.Error("failed to register entity", "err", err)
 		os.Exit(1)
@@ -71,9 +71,9 @@ func main() {
 	}
 	defer func() { _ = sharding.Unregister(context.Background()) }()
 
-	m := shard.NewMessenger(sharding, guild.Type)
+	guildRef := shard.EntityRefFor(sharding, guild.TypeKey, "guild1")
 	for i := 1; i <= 6; i++ {
-		members, joinErr := shard.Send[guild.Msg, []string](ctx, m, "guild1", guild.Join{UserID: fmt.Sprintf("user%d", i)})
+		members, joinErr := shard.Ask[guild.Msg, []string](ctx, guildRef, guild.Join{UserID: fmt.Sprintf("user%d", i)})
 		if joinErr != nil {
 			var fullErr *guild.GuildFullError
 			if errors.As(joinErr, &fullErr) {
