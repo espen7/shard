@@ -43,7 +43,7 @@ func NewProtoCodec[Msg any]() *ProtoCodec[Msg] {
 func RegisterProtoType[Msg any, T proto.Message](c *ProtoCodec[Msg], name string) {
 	t := reflect.TypeFor[T]()
 	elemType := t
-	if elemType.Kind() == reflect.Ptr {
+	if elemType.Kind() == reflect.Pointer {
 		elemType = elemType.Elem()
 	}
 	entry := protoTypeEntry{
@@ -67,7 +67,7 @@ func RegisterProtoError[Msg any, E error, P proto.Message](
 	errType := reflect.TypeFor[E]()
 	pType := reflect.TypeFor[P]()
 	elemType := pType
-	if elemType.Kind() == reflect.Ptr {
+	if elemType.Kind() == reflect.Pointer {
 		elemType = elemType.Elem()
 	}
 	entry := protoTypeEntry{

@@ -430,7 +430,7 @@ func (m *entityManager[Msg]) runEntity(ent *runningEntity[Msg]) {
 		return nil
 	}
 
-	err, panicked, _ := callWithRecover(func() error {
+	panicked, err := callWithRecover(func() error {
 		if m.interceptor.AroundEntity != nil {
 			return m.interceptor.AroundEntity(entityCtx, m.recipient, ent.entityID, runInner)
 		}
@@ -453,7 +453,7 @@ func (m *entityManager[Msg]) lifecycle(ctx context.Context, ent *runningEntity[M
 
 	var handler EntityHandler[Msg]
 	var cleanup func(context.Context) error
-	startErr, panicked, _ := callWithRecover(func() error {
+	panicked, startErr := callWithRecover(func() error {
 		var err error
 		handler, cleanup, err = m.behavior(handlerCtx, ent.entityID)
 		return err
@@ -572,7 +572,7 @@ func (m *entityManager[Msg]) lifecycle(ctx context.Context, ent *runningEntity[M
 
 	if cleanup != nil {
 		cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), m.cfg.EntityTerminationTimeout)
-		cleanErr, cleanPanicked, _ := callWithRecover(func() error {
+		cleanPanicked, cleanErr := callWithRecover(func() error {
 			return cleanup(cleanupCtx)
 		})
 		cancelCleanup()
@@ -613,7 +613,7 @@ func (m *entityManager[Msg]) processEnvelope(
 	}
 
 	var val any
-	err, panicked, _ := callWithRecover(func() error {
+	panicked, err := callWithRecover(func() error {
 		next := func(c context.Context) (any, error) {
 			return handler.Handle(c, env.msg)
 		}
@@ -689,7 +689,7 @@ func (m *entityManager[Msg]) trackStream(
 		}
 	}()
 
-	err, _, _ := callWithRecover(func() error {
+	_, err := callWithRecover(func() error {
 		return sr.runUntyped(streamCtx, in, emit)
 	})
 	close(watchDone)

@@ -191,14 +191,13 @@ func (t *trackedStreamReply) runUntyped(ctx context.Context, in *Stream[any], em
 	return t.runFn(ctx, in, emit)
 }
 
-func callWithRecover(fn func() error) (err error, panicked bool, panicVal any) {
+func callWithRecover(fn func() error) (panicked bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			panicked = true
-			panicVal = r
 			err = &EntityDefectError{Message: fmt.Sprintf("entity died with panic: %v", r)}
 		}
 	}()
 	err = fn()
-	return err, false, nil
+	return false, err
 }

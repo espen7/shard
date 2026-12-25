@@ -22,12 +22,6 @@ func newStubPods() *stubPods {
 	return &stubPods{alive: make(map[shard.PodAddress]bool)}
 }
 
-func (p *stubPods) setAlive(addr shard.PodAddress, up bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.alive[addr] = up
-}
-
 func (p *stubPods) isUp(addr shard.PodAddress) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
