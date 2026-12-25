@@ -38,19 +38,20 @@ When a message arrives for an `entityID` that is not currently running:
 
 ### Registering with options
 
-Use `shard.RegisterEntityWithOptions` (or `shard.RegisterEntity` for defaults) to customize mailbox capacity, concurrency, admission, and interceptors:
+Use `shard.RegisterEntity` (passing an optional `EntityOptions[Msg]`) to customize mailbox capacity, concurrency, admission, and interceptors:
 
 ```go
-unreg, err := shard.RegisterEntityWithOptions(
+unreg, err := shard.RegisterEntity(
 	sharding,
 	guild.TypeKey,
 	guild.Behavior,
 	shard.EntityOptions[guild.Msg]{
 		MailboxCapacity: 1024, // defaults to DefaultMailboxCapacity (4096); use UnboundedMailbox for unlimited
 		Concurrency:     1,    // 1 = sequential actor mailbox; >1 allows concurrent message handling
-		LoadEntity: func(ctx context.Context, entityID string) bool {
-			// Gate lazy activation (e.g., check if entityID exists in DB)
-			return entityID != ""
+		LoadEntity: func(msg guild.Msg) bool {
+			// Gate lazy activation (e.g., avoid starting an entity for read-only messages)
+			_, isReadOnly := msg.(guild.StreamMembers)
+			return !isReadOnly
 		},
 		Interceptor: shard.EntityInterceptor[guild.Msg]{
 			AroundMessage: func(ctx context.Context, r shard.Recipient, id string, msg guild.Msg, next func(context.Context) (any, error)) (any, error) {
@@ -68,7 +69,7 @@ defer unreg()
 ### Mailbox sizing and backpressure
 
 - When `MailboxCapacity` is `0`, `DefaultMailboxCapacity` (`4096`) is used.
-- Pass `shard.UnboundedMailbox` (`-1`) if you explicitly want an unbounded queue (use with care to avoid unbounded memory growth).
+- Pass `shard.UnboundedMailbox` (`math.MaxInt`) if you explicitly want an unbounded queue (use with care to avoid unbounded memory growth).
 - When a bounded mailbox is full, callers receive `ErrMailboxFull` (`*MailboxFullError`).
 
 ### Concurrency safety

@@ -38,19 +38,20 @@ var LegacyKey = shard.NewEntityTypeKey(
 
 ### 使用 `EntityOptions` 注册实体
 
-使用 `shard.RegisterEntityWithOptions` 可自定义邮箱容量、并发度、加载准入与拦截器：
+使用 `shard.RegisterEntity`（传入可选的 `EntityOptions[Msg]`）可自定义邮箱容量、并发度、加载准入与拦截器：
 
 ```go
-unreg, err := shard.RegisterEntityWithOptions(
+unreg, err := shard.RegisterEntity(
 	sharding,
 	guild.TypeKey,
 	guild.Behavior,
 	shard.EntityOptions[guild.Msg]{
 		MailboxCapacity: 1024, // 默认 DefaultMailboxCapacity (4096)；传入 UnboundedMailbox 表示无界邮箱
 		Concurrency:     1,    // 1 表示串行 Actor 邮箱；>1 允许同一实体并发处理多条消息
-		LoadEntity: func(ctx context.Context, entityID string) bool {
-			// 懒加载准入控制（例如校验数据库中是否存在该实体）
-			return entityID != ""
+		LoadEntity: func(msg guild.Msg) bool {
+			// 懒加载准入控制（例如只读消息不激活未运行实体）
+			_, isReadOnly := msg.(guild.StreamMembers)
+			return !isReadOnly
 		},
 		Interceptor: shard.EntityInterceptor[guild.Msg]{
 			AroundMessage: func(ctx context.Context, r shard.Recipient, id string, msg guild.Msg, next func(context.Context) (any, error)) (any, error) {
@@ -68,7 +69,7 @@ defer unreg()
 ### 邮箱容量与背压
 
 - 当 `MailboxCapacity` 为 `0` 时，自动使用 `DefaultMailboxCapacity`（`4096`）。
-- 显式传入 `shard.UnboundedMailbox`（`-1`）可启用无界队列（需谨慎使用以防内存无上限增长）。
+- 显式传入 `shard.UnboundedMailbox`（`math.MaxInt`）可启用无界队列（需谨慎使用以防内存无上限增长）。
 - 当有界邮箱已满时，调用方会收到 `ErrMailboxFull`（`*MailboxFullError`）。
 
 ### 并发安全

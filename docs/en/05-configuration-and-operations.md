@@ -24,7 +24,7 @@ Create defaults with `shard.DefaultConfig()`:
 | `AskTimeout` | `10s` | Default deadline for `Ask` / `TellAck` (`shard.NoAskTimeout` disables). |
 | `UnregisterRetryInterval` | `3s` | Delay between graceful unregister retries on shutdown. |
 | `UnregisterRetryCount` | `5` | Maximum number of graceful unregister attempts. |
-| `GlobalInterceptor` | zero value | Optional pod-wide `EntityInterceptor[any]`. |
+| `EntityInterceptor` | zero value | Optional pod-wide `EntityInterceptor[any]`. |
 | `Metrics` | `NoopShardingMetrics` | Optional `ShardingMetrics` implementation. |
 | `Logger` | `slog.Default()` | Structured logger. |
 

@@ -24,7 +24,7 @@
 | `AskTimeout` | `10s` | `Ask` / `TellAck` 默认超时（设为 `shard.NoAskTimeout` 可禁用）。 |
 | `UnregisterRetryInterval` | `3s` | 优雅注销重试间隔。 |
 | `UnregisterRetryCount` | `5` | 优雅注销最大重试次数。 |
-| `GlobalInterceptor` | 零值 | 可选的 Pod 级全局 `EntityInterceptor[any]`。 |
+| `EntityInterceptor` | 零值 | 可选的 Pod 级全局 `EntityInterceptor[any]`。 |
 | `Metrics` | `NoopShardingMetrics` | 可选的 `ShardingMetrics` 实现。 |
 | `Logger` | `slog.Default()` | 结构化日志器。 |
 

@@ -82,11 +82,11 @@ sharding.RegisterSingleton("scheduler", func(ctx context.Context) {
 
 ### 全局拦截器
 
-通过 `Config.GlobalInterceptor`（`EntityInterceptor[any]`）为 Pod 上的所有实体和 Topic 统一挂载横切逻辑：
+通过 `Config.EntityInterceptor`（`EntityInterceptor[any]`）为 Pod 上的所有实体和 Topic 统一挂载横切逻辑：
 
 ```go
 cfg := shard.DefaultConfig()
-cfg.GlobalInterceptor = shard.EntityInterceptor[any]{
+cfg.EntityInterceptor = shard.EntityInterceptor[any]{
 	AroundEntity: func(ctx context.Context, r shard.Recipient, id string, next func(context.Context) error) error {
 		slog.Info("entity start", "type", r.Name(), "id", id)
 		err := next(ctx)

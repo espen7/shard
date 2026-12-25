@@ -82,11 +82,11 @@ Pass `EntityInterceptor[Msg]` via `EntityOptions.Interceptor` when registering a
 
 ### Global interceptor
 
-Configure `Config.GlobalInterceptor` (`EntityInterceptor[any]`) to apply cross-cutting logic to every entity and topic on the pod:
+Configure `Config.EntityInterceptor` (`EntityInterceptor[any]`) to apply cross-cutting logic to every entity and topic on the pod:
 
 ```go
 cfg := shard.DefaultConfig()
-cfg.GlobalInterceptor = shard.EntityInterceptor[any]{
+cfg.EntityInterceptor = shard.EntityInterceptor[any]{
 	AroundEntity: func(ctx context.Context, r shard.Recipient, id string, next func(context.Context) error) error {
 		slog.Info("entity start", "type", r.Name(), "id", id)
 		err := next(ctx)
