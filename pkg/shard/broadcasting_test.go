@@ -108,7 +108,7 @@ func (c *staticManagerClient) GetAssignments(context.Context, shard.Role) (map[s
 
 func TestBroadcasterAndMemoryStorage(t *testing.T) {
 	ctx := context.Background()
-	topicType := shard.NewTopicType("chat", newTopicCodec())
+	topicKey := shard.NewTopicTypeKey("chat", newTopicCodec())
 
 	t.Run("broadcasts to all pods and returns PodUnavailable when a pod is removed", func(t *testing.T) {
 		storage := shard.NewMemoryStorage()
@@ -132,7 +132,7 @@ func TestBroadcasterAndMemoryStorage(t *testing.T) {
 		cfg1.SelfHost = pod1.Host
 		cfg1.ShardingPort = pod1.Port
 		cfg1.NumberOfShards = 2
-		cfg1.SendTimeout = 800 * time.Millisecond
+		cfg1.AskTimeout = 800 * time.Millisecond
 
 		cfg2 := cfg1
 		cfg2.SelfHost = pod2.Host
@@ -177,20 +177,20 @@ func TestBroadcasterAndMemoryStorage(t *testing.T) {
 			}
 		}
 
-		unreg1, err := shard.RegisterTopic(s1, topicType, registerBehavior(nil))
+		unreg1, err := shard.RegisterTopic(s1, topicKey, registerBehavior(nil))
 		if err != nil {
 			t.Fatalf("RegisterTopic s1: %v", err)
 		}
 		defer unreg1()
 
-		unreg2, err := shard.RegisterTopic(s2, topicType, registerBehavior(&received2))
+		unreg2, err := shard.RegisterTopic(s2, topicKey, registerBehavior(&received2))
 		if err != nil {
 			t.Fatalf("RegisterTopic s2: %v", err)
 		}
 		defer unreg2()
 
-		bc := shard.NewBroadcaster(s1, topicType)
-		bc.BroadcastDiscard(ctx, "room-1", pingTopicMsg{Payload: "hello"})
+		bc := shard.NewBroadcaster(s1, topicKey)
+		bc.BroadcastTellAck(ctx, "room-1", pingTopicMsg{Payload: "hello"})
 
 		deadline := time.Now().Add(time.Second)
 		for time.Now().Before(deadline) && received2.Load() == 0 {

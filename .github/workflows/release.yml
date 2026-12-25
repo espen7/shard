@@ -31,14 +31,12 @@ jobs:
             exit 1
           fi
 
-      - name: Run go vet
-        run: go vet ./...
-
-      - name: Build all packages
-        run: go build ./...
-
-      - name: Run tests with race detector
-        run: go test -race -count=1 ./...
+      - name: Vet, build, and test all modules with race detector
+        run: |
+          for m in . pkg/storage/redis pkg/health/k8s cmd/shard-manager examples; do
+            echo "=== Module: $m ==="
+            (cd "$m" && go vet ./... && go build ./... && go test -race -count=1 ./...)
+          done
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

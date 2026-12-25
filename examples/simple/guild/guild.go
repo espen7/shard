@@ -53,8 +53,8 @@ func NewCodec() *shard.JSONCodec[Msg] {
 	return c
 }
 
-// Type is the EntityType descriptor for guilds.
-var Type = shard.NewEntityType("guild", NewCodec())
+// TypeKey is the EntityTypeKey descriptor for guilds.
+var TypeKey = shard.NewEntityTypeKey("guild", NewCodec())
 
 // Behavior returns the per-guild entity behavior.
 func Behavior(_ context.Context, entityID string) (shard.EntityHandler[Msg], func(context.Context) error, error) {

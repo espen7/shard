@@ -39,7 +39,7 @@ func RegisterType[Msg any, T any](c *JSONCodec[Msg], name string) {
 	t := reflect.TypeFor[T]()
 	isPtr := false
 	elemTyp := t
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		isPtr = true
 		elemTyp = t.Elem()
 	}
@@ -65,7 +65,7 @@ func (c *JSONCodec[Msg]) encodeValue(v any) ([]byte, error) {
 	entry, ok := c.byType[t]
 	if !ok {
 		// Allow pointer when value type was registered, or vice versa.
-		if t.Kind() == reflect.Ptr {
+		if t.Kind() == reflect.Pointer {
 			entry, ok = c.byType[t.Elem()]
 		} else {
 			entry, ok = c.byType[reflect.PointerTo(t)]

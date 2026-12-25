@@ -14,14 +14,14 @@ type Recipient interface {
 	IsTopic() bool
 }
 
-// EntityOption configures an EntityType or TopicType.
+// EntityOption configures an EntityTypeKey or TopicTypeKey.
 type EntityOption[Msg any] func(*entityTypeConfig)
 
 type entityTypeConfig struct {
 	shardFunc ShardIDFunc
 }
 
-// WithShardIDFunc overrides the default FNV-1a shard hashing function for an EntityType.
+// WithShardIDFunc overrides the default FNV-1a shard hashing function for an EntityTypeKey or TopicTypeKey.
 func WithShardIDFunc[Msg any](fn ShardIDFunc) EntityOption[Msg] {
 	return func(cfg *entityTypeConfig) {
 		if fn != nil {
@@ -30,22 +30,22 @@ func WithShardIDFunc[Msg any](fn ShardIDFunc) EntityOption[Msg] {
 	}
 }
 
-// EntityType describes a sharded entity type with message type Msg.
-type EntityType[Msg any] struct {
+// EntityTypeKey describes a sharded entity type with message type Msg.
+type EntityTypeKey[Msg any] struct {
 	name      string
 	codec     MessageCodec[Msg]
 	shardFunc ShardIDFunc
 }
 
-// NewEntityType creates an EntityType bound to a unique name and MessageCodec.
-func NewEntityType[Msg any](name string, codec MessageCodec[Msg], opts ...EntityOption[Msg]) *EntityType[Msg] {
+// NewEntityTypeKey creates an EntityTypeKey bound to a unique name and MessageCodec.
+func NewEntityTypeKey[Msg any](name string, codec MessageCodec[Msg], opts ...EntityOption[Msg]) *EntityTypeKey[Msg] {
 	cfg := entityTypeConfig{shardFunc: FNV1aShardID}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
 		}
 	}
-	return &EntityType[Msg]{
+	return &EntityTypeKey[Msg]{
 		name:      name,
 		codec:     codec,
 		shardFunc: cfg.shardFunc,
@@ -53,35 +53,35 @@ func NewEntityType[Msg any](name string, codec MessageCodec[Msg], opts ...Entity
 }
 
 // Name returns the unique entity type name.
-func (e *EntityType[Msg]) Name() string { return e.name }
+func (e *EntityTypeKey[Msg]) Name() string { return e.name }
 
 // ShardID computes the 1-based shard ID for entityID using this type's hash function.
-func (e *EntityType[Msg]) ShardID(entityID string, numberOfShards int) ShardID {
+func (e *EntityTypeKey[Msg]) ShardID(entityID string, numberOfShards int) ShardID {
 	return e.shardFunc(entityID, numberOfShards)
 }
 
-// IsTopic reports false because EntityType represents a sharded entity.
-func (e *EntityType[Msg]) IsTopic() bool { return false }
+// IsTopic reports false because EntityTypeKey represents a sharded entity.
+func (e *EntityTypeKey[Msg]) IsTopic() bool { return false }
 
-// Codec returns the MessageCodec associated with this EntityType.
-func (e *EntityType[Msg]) Codec() MessageCodec[Msg] { return e.codec }
+// Codec returns the MessageCodec associated with this EntityTypeKey.
+func (e *EntityTypeKey[Msg]) Codec() MessageCodec[Msg] { return e.codec }
 
-// TopicType describes a broadcast topic type hosted on every pod.
-type TopicType[Msg any] struct {
+// TopicTypeKey describes a broadcast topic type hosted on every pod.
+type TopicTypeKey[Msg any] struct {
 	name      string
 	codec     MessageCodec[Msg]
 	shardFunc ShardIDFunc
 }
 
-// NewTopicType creates a TopicType bound to a unique name and MessageCodec.
-func NewTopicType[Msg any](name string, codec MessageCodec[Msg], opts ...EntityOption[Msg]) *TopicType[Msg] {
+// NewTopicTypeKey creates a TopicTypeKey bound to a unique name and MessageCodec.
+func NewTopicTypeKey[Msg any](name string, codec MessageCodec[Msg], opts ...EntityOption[Msg]) *TopicTypeKey[Msg] {
 	cfg := entityTypeConfig{shardFunc: FNV1aShardID}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
 		}
 	}
-	return &TopicType[Msg]{
+	return &TopicTypeKey[Msg]{
 		name:      name,
 		codec:     codec,
 		shardFunc: cfg.shardFunc,
@@ -89,18 +89,18 @@ func NewTopicType[Msg any](name string, codec MessageCodec[Msg], opts ...EntityO
 }
 
 // Name returns the unique topic type name.
-func (t *TopicType[Msg]) Name() string { return t.name }
+func (t *TopicTypeKey[Msg]) Name() string { return t.name }
 
 // ShardID computes the 1-based shard ID for entityID using this type's hash function.
-func (t *TopicType[Msg]) ShardID(entityID string, numberOfShards int) ShardID {
+func (t *TopicTypeKey[Msg]) ShardID(entityID string, numberOfShards int) ShardID {
 	return t.shardFunc(entityID, numberOfShards)
 }
 
-// IsTopic reports true because TopicType represents a broadcast topic.
-func (t *TopicType[Msg]) IsTopic() bool { return true }
+// IsTopic reports true because TopicTypeKey represents a broadcast topic.
+func (t *TopicTypeKey[Msg]) IsTopic() bool { return true }
 
-// Codec returns the MessageCodec associated with this TopicType.
-func (t *TopicType[Msg]) Codec() MessageCodec[Msg] { return t.codec }
+// Codec returns the MessageCodec associated with this TopicTypeKey.
+func (t *TopicTypeKey[Msg]) Codec() MessageCodec[Msg] { return t.codec }
 
 type recipientType[Msg any] interface {
 	Recipient

@@ -7,13 +7,15 @@
 // time across the cluster.
 //
 // Key concepts:
-//   - EntityType and TopicType bind a logical name, MessageCodec, and shard hash
-//     function to a Go message type.
-//   - Sharding hosts assigned shards, runs entities and cluster singletons, and
-//     routes outbound messages using a cached shard-to-pod assignment table.
-//   - Messenger sends request/response, fire-and-forget, and streaming messages
-//     (server, client, and bidirectional) to entities with transparent retries.
-//   - Broadcaster fans out messages to every pod hosting a TopicType.
+//   - EntityTypeKey and TopicTypeKey bind a logical name, MessageCodec, and
+//     shard hash function to a Go message type.
+//   - Sharding hosts assigned shards, runs entities (with idle passivation) and
+//     cluster singletons, and routes outbound messages using a cached
+//     shard-to-pod assignment table.
+//   - EntityRef (obtained via EntityRefFor) sends Ask (request/response), Tell
+//     (fire-and-forget), TellAck (enqueue-acknowledged tell), TellStream,
+//     AskStream, and AskDuplex messages to an entity with transparent retries.
+//   - Broadcaster fans out messages to every pod hosting a TopicTypeKey.
 //   - Storage, Pods, PodsHealth, ShardManagerClient, MessageCodec, and metrics
 //     interfaces make every infrastructure dependency pluggable.
 //

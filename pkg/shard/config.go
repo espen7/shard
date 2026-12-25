@@ -12,8 +12,8 @@ const (
 	DefaultMailboxCapacity = 4096
 	// UnboundedMailbox disables mailbox capacity rejection when assigned to EntityOptions.MailboxCapacity.
 	UnboundedMailbox = math.MaxInt
-	// NoSendTimeout disables default send timeout when passed to MessengerWithTimeout.
-	NoSendTimeout time.Duration = -1
+	// NoAskTimeout disables default ask timeout when passed to EntityRefFor or EntityRef.WithTimeout.
+	NoAskTimeout time.Duration = -1
 )
 
 // Config configures a Sharding pod runtime.
@@ -26,9 +26,9 @@ type Config struct {
 	ShardManagerPort                int
 	ShardManagerTimeout             time.Duration
 	ServerVersion                   string
-	EntityMaxIdleTime               time.Duration
+	PassivateIdleEntityAfter        time.Duration
 	EntityTerminationTimeout        time.Duration
-	SendTimeout                     time.Duration
+	AskTimeout                      time.Duration
 	RefreshAssignmentsRetryInterval time.Duration
 	UnhealthyPodReportInterval      time.Duration
 	SimulateRemotePods              bool
@@ -50,9 +50,9 @@ func DefaultConfig() Config {
 		ShardManagerPort:                8080,
 		ShardManagerTimeout:             time.Minute,
 		ServerVersion:                   "1.0.0",
-		EntityMaxIdleTime:               time.Minute,
+		PassivateIdleEntityAfter:        time.Minute,
 		EntityTerminationTimeout:        3 * time.Second,
-		SendTimeout:                     10 * time.Second,
+		AskTimeout:                      10 * time.Second,
 		RefreshAssignmentsRetryInterval: 5 * time.Second,
 		UnhealthyPodReportInterval:      5 * time.Second,
 		SimulateRemotePods:              false,
@@ -77,8 +77,8 @@ func (c *Config) Validate() error {
 	if c.ShardingPort <= 0 {
 		return errors.New("shard config: sharding port must be positive")
 	}
-	if c.EntityMaxIdleTime <= 0 {
-		return errors.New("shard config: entity max idle time must be positive")
+	if c.PassivateIdleEntityAfter <= 0 {
+		return errors.New("shard config: passivate idle entity after must be positive")
 	}
 	if c.EntityTerminationTimeout <= 0 {
 		return errors.New("shard config: entity termination timeout must be positive")
@@ -103,13 +103,13 @@ func (c Config) SelfAddress() PodAddress {
 	return PodAddress{Host: c.SelfHost, Port: c.ShardingPort}
 }
 
-// EntityOptions customizes behavior for a registered EntityType or TopicType.
+// EntityOptions customizes behavior for a registered EntityTypeKey or TopicTypeKey.
 type EntityOptions[Msg any] struct {
-	MaxIdleTime     time.Duration
-	Concurrency     int
-	MailboxCapacity int
-	LoadEntity      func(Msg) bool
-	Interceptor     EntityInterceptor[Msg]
+	PassivateIdleAfter time.Duration
+	Concurrency        int
+	MailboxCapacity    int
+	LoadEntity         func(Msg) bool
+	Interceptor        EntityInterceptor[Msg]
 }
 
 // DefaultEntityOptions returns standard entity options (sequential processing, 4096 mailbox).
@@ -121,8 +121,8 @@ func DefaultEntityOptions[Msg any]() EntityOptions[Msg] {
 }
 
 func (o *EntityOptions[Msg]) normalize(defaultIdle time.Duration) {
-	if o.MaxIdleTime <= 0 {
-		o.MaxIdleTime = defaultIdle
+	if o.PassivateIdleAfter <= 0 {
+		o.PassivateIdleAfter = defaultIdle
 	}
 	if o.Concurrency <= 0 {
 		o.Concurrency = 1

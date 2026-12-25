@@ -33,25 +33,26 @@
 | shard | Akka 对应概念 | 说明 |
 |---|---|---|
 | **Entity（实体）** | Sharded actor | 由字符串 ID 寻址的有状态单元，从有界邮箱中消费消息（默认串行，也可通过 `EntityOptions.Concurrency` 开启并发）。 |
-| **EntityType（实体类型）** | Entity type key | 强类型描述符（`*EntityType[Msg]`），将一类实体与其名称、`MessageCodec[Msg]` 及分片哈希函数绑定。 |
+| **EntityTypeKey（实体类型键）** | Entity type key | 强类型键（`*EntityTypeKey[Msg]`），将一类实体与其名称、`MessageCodec[Msg]` 及分片哈希函数绑定。 |
+| **EntityRef（实体引用）** | EntityRef | 绑定单个实体 ID 的轻量值类型句柄（`EntityRef[Msg]`，通过 `EntityRefFor` 获取）。 |
 | **Shard（分片）** | Shard | 一组实体的逻辑桶（`1..NumberOfShards`）。实体 ID 会通过确定性哈希（默认 `FNV1aShardID`，也支持 `JavaStringShardID`）映射到唯一分片。 |
 | **Pod（节点）** | Cluster node | 托管已分配分片及其中实体的服务进程（`*shard.Sharding`）。 |
 | **Role（角色）** | Cluster node role | 逻辑隔离边界（`shard.Role`），每个 Role 拥有独立的 Pod 成员表、分片分配与再均衡状态。 |
 | **Shard Manager** | Shard coordinator | 控制面组件（`pkg/manager`），负责决定分片到 Pod 的归属、编排再均衡并清理已下线节点。 |
 | **Singleton（集群单例）** | Cluster Singleton | 后台任务（`RegisterSingleton`），保证同一时刻仅在持有 `1` 号分片的 Pod 上运行，并支持自动故障转移。 |
-| **Topic（广播主题）** | Distributed Pub/Sub | 在每个 Pod 上注册的行为（`TopicType[Msg]`），广播消息会扇出到同一 Role 下的所有 Pod。 |
+| **Topic（广播主题）** | Distributed Pub/Sub | 在每个 Pod 上注册的行为（`*TopicTypeKey[Msg]`），广播消息会扇出到同一 Role 下的所有 Pod。 |
 
-实体会在收到第一条消息时**按需懒加载**启动（可通过 `EntityOptions.LoadEntity` 控制准入），并在空闲超时（`EntityMaxIdleTime`）、所属分片迁出或节点优雅退出时停止。
+实体会在收到第一条消息时**按需懒加载**启动（可通过 `EntityOptions.LoadEntity` 控制准入），并在空闲超时（`PassivateIdleEntityAfter`）后钝化、或在所属分片迁出与节点优雅退出时停止。
 
 ## 核心特性
 
-- **位置透明的消息通信** — 通过 `(EntityType, entityID)` 即可发送消息；自动路由到目标 Pod，并在分片迁移期间透明重试。
+- **位置透明的消息通信** — 通过 `EntityRefFor(sharding, typeKey, entityID)` 获取实体引用；自动路由到目标 Pod，并在分片迁移期间透明重试。
 - **单写者保证（Single-writer）** — `ShardManager` 会先从旧 Pod 排空并卸载分片，再分配给新 Pod，确保实体不会同时在两处运行。
-- **请求/响应与发后即忘** — `Send` 等待强类型响应（支持通过 `errors.As` 还原业务错误，并通过 `IsClusterError` 区分集群错误）；`SendDiscard` 在消息入队后即返回。
-- **双向流式通信** — 基于 `Stream[T]` 与 `stream.All(ctx)` 支持服务端流（`OpenStream`）、客户端流（`SendStream`）与双向流（`OpenDuplex`）。
-- **断线自动续传流** — `StreamAutoRestart` 与 `DuplexAutoRestart` 在遇到分片迁移触发的 `ErrStreamCancelled` 时，自动依据游标恢复流。
+- **请求/响应与发后即忘** — `Ask` 等待强类型响应（支持通过 `errors.As` 还原业务错误，并通过 `IsClusterError` 区分集群错误）；`Tell` 通过常驻 `SendBatch` 流异步无 ACK 发送；`TellAck` 等待目标邮箱入队确认。
+- **双向流式通信** — 基于 `Stream[T]` 与 `stream.All(ctx)` 支持服务端流（`AskStream`）、客户端流（`TellStream`）与双向流（`AskDuplex`）。
+- **断线自动续传流** — `AskStreamAutoRestart` 与 `AskDuplexAutoRestart` 在遇到分片迁移触发的 `ErrStreamCancelled` 时，自动依据游标恢复流。
 - **集群单例** — 通过 `RegisterSingleton` 在持有 `1` 号分片的 Pod 上运行后台任务，并在节点变更时自动转移。
-- **主题广播** — 向同一 Role 下所有 Pod 广播单向消息（`BroadcastDiscard`）或收集每个 Pod 的强类型响应（`Broadcast`）。
+- **主题广播** — 向同一 Role 下所有 Pod 广播单向消息（`BroadcastTellAck`）或收集每个 Pod 的强类型响应（`Broadcast`）。
 - **Role 隔离与平滑再均衡** — 按 `Role` 隔离状态（Role 不匹配的分配/卸载请求返回 `codes.FailedPrecondition`），支持滚动发布版本感知、`PodsHealth` 检查与故障自愈。
 - **完备的实体运行时** — 支持有界邮箱（`DefaultMailboxCapacity = 4096` 或 `UnboundedMailbox`）、`ConcurrentMessage` / `UninterruptibleMessage` 消息特性、`EntityInterceptor`（`AroundEntity`、`AroundMessage`）及空闲回收。
 - **全组件可插拔** — 存储、编解码器、传输层、健康检查与指标接口均内置开箱即用的实现。
@@ -91,7 +92,7 @@
 
 | 包 / 目录 | 用途 |
 |---|---|
-| `pkg/shard` | 核心类型、错误定义、`Stream[T]`、编解码器（`JSONCodec`、`ProtoCodec`、`UniformCodec`）、`Sharding` 运行时、`Messenger`、`Broadcaster`、`MemoryStorage` 及本地调试辅助工具（`NewLocalSharding`、`LocalPods`）。 |
+| `pkg/shard` | 核心类型、错误定义、`Stream[T]`、编解码器（`JSONCodec`、`ProtoCodec`、`UniformCodec`）、`Sharding` 运行时、`EntityRef`、`Broadcaster`、`MemoryStorage` 及本地调试辅助工具（`NewLocalSharding`、`LocalPods`）。 |
 | `pkg/manager` | `ShardManager` 生命周期、启动恢复、`PodsHealth` 巡检与滚动升级感知的再均衡编排器。 |
 | `pkg/grpc` | gRPC 传输层（`GrpcPods`、`ShardingServer`、`ManagerClient`、`ManagerServer`），内置 reflection 与标准健康检查，以及 `pkg/grpc/gen/` 生成代码。 |
 | `pkg/storage/redis` | 基于 Redis Hash、Lua 原子替换与 Pub/Sub 通知的 `Storage` 实现。 |
@@ -109,11 +110,15 @@
 
 ```sh
 go get github.com/espen7/shard
+
+# 可选后端子模块（独立 go.mod，避免污染主模块依赖）
+go get github.com/espen7/shard/pkg/storage/redis
+go get github.com/espen7/shard/pkg/health/k8s
 ```
 
 ### 定义一个实体
 
-实体由消息接口、`MessageCodec`、强类型 `*EntityType[Msg]` 以及返回 `EntityHandler` 的 `BehaviorFunc` 组成：
+实体由消息接口、`MessageCodec`、强类型 `*EntityTypeKey[Msg]` 以及返回 `EntityHandler` 的 `BehaviorFunc` 组成：
 
 ```go
 package guild
@@ -148,7 +153,7 @@ func NewCodec() *shard.JSONCodec[Msg] {
 	return c
 }
 
-var Type = shard.NewEntityType("guild", NewCodec())
+var TypeKey = shard.NewEntityTypeKey("guild", NewCodec())
 
 func Behavior(_ context.Context, entityID string) (shard.EntityHandler[Msg], func(context.Context) error, error) {
 	members := make([]string, 0)
@@ -189,21 +194,21 @@ if err != nil {
 }
 defer sharding.Close(context.Background())
 
-unreg, err := shard.RegisterEntity(sharding, guild.Type, guild.Behavior)
+unreg, err := shard.RegisterEntity(sharding, guild.TypeKey, guild.Behavior)
 if err != nil {
 	return err
 }
 defer unreg()
 
-m := shard.NewMessenger(sharding, guild.Type)
-members, err := shard.Send[guild.Msg, []string](ctx, m, "guild1", guild.Join{UserID: "user1"})
+ref := shard.EntityRefFor(sharding, guild.TypeKey, "guild1")
+members, err := shard.Ask[guild.Msg, []string](ctx, ref, guild.Join{UserID: "user1"})
 if err != nil {
 	var fullErr *guild.GuildFullError
 	switch {
 	case errors.As(err, &fullErr):
 		// 处理实体返回的强类型业务错误
 	case shard.IsClusterError(err):
-		// 处理集群/传输层错误（例如 ErrSendTimeout、ErrMailboxFull）
+		// 处理集群/传输层错误（例如 ErrAskTimeout、ErrMailboxFull）
 	}
 }
 _ = members
@@ -230,16 +235,19 @@ go run ./cmd/shard-manager -port 8080 -shards 300 -storage memory -health local
 ## 消息通信模式
 
 ```go
-m := shard.NewMessenger(sharding, MyEntityType)
+ref := shard.EntityRefFor(sharding, MyEntityTypeKey, "id")
 
-// 发后即忘（消息写入目标实体邮箱后即返回）
-err := m.SendDiscard(ctx, "id", DoSomething{})
+// 发后即忘（异步写入传输队列即返回，不等远端入队确认）
+err := ref.Tell(ctx, DoSomething{})
+
+// 带入队确认的 Tell（消息写入目标实体邮箱后即返回）
+err = ref.TellAck(ctx, DoSomething{})
 
 // 请求 / 响应（等待实体返回强类型结果）
-res, err := shard.Send[MyMsg, Res](ctx, m, "id", Ask{})
+res, err := shard.Ask[MyMsg, Res](ctx, ref, Ask{})
 
 // 服务端流：实体通过 shard.Streamed[Event] 持续输出 Stream[Event]
-stream, err := shard.OpenStream[MyMsg, Event](ctx, m, "id", Subscribe{})
+stream, err := shard.AskStream[MyMsg, Event](ctx, ref, Subscribe{})
 if err == nil {
 	for ev, iterErr := range stream.All(ctx) {
 		if iterErr != nil {
@@ -250,30 +258,30 @@ if err == nil {
 }
 
 // 客户端流：向实体持续推送 Stream[MyMsg]
-err = m.SendStream(ctx, "id", shard.StreamFromSlice([]MyMsg{EventMsg(1), EventMsg(2)}))
+err = ref.TellStream(ctx, shard.StreamFromSlice([]MyMsg{EventMsg(1), EventMsg(2)}))
 
 // 双向流：实体端处理 shard.Duplex[In, Event]
-duplex, err := shard.OpenDuplex[MyMsg, In, Event](ctx, m, "id", OpenChat{}, inStream)
+duplex, err := shard.AskDuplex[MyMsg, In, Event](ctx, ref, OpenChat{}, inStream)
 
 // 断线自动续传流：若流因再均衡返回 ErrStreamCancelled，则自动携带最新游标重建
-resumed := shard.StreamAutoRestart[MyMsg, int64, Event](
-	ctx, m, "id", 0,
+resumed := shard.AskStreamAutoRestart[MyMsg, int64, Event](
+	ctx, ref, 0,
 	func(cursor int64) MyMsg { return ReadFrom{Offset: cursor} },
 	func(_ int64, ev Event) int64 { return ev.Offset },
 )
-// 双向流自动续传可使用 shard.DuplexAutoRestart。
+// 双向流自动续传可使用 shard.AskDuplexAutoRestart。
 ```
 
 向所有 Pod 广播 Topic 消息以及注册集群单例：
 
 ```go
 // 在当前 Role 的每个 Pod 上运行的广播主题
-announcements := shard.NewTopicType("announcements", codec)
+announcements := shard.NewTopicTypeKey("announcements", codec)
 unregTopic, err := shard.RegisterTopic(sharding, announcements, topicBehavior)
 defer unregTopic()
 
 broadcaster := shard.NewBroadcaster(sharding, announcements)
-broadcaster.BroadcastDiscard(ctx, "news", Announce{Text: "deploy finished"})
+broadcaster.BroadcastTellAck(ctx, "news", Announce{Text: "deploy finished"})
 perPod := shard.Broadcast[Announce, Ack](ctx, broadcaster, "news", Ping{})
 
 // 集群单例：仅在持有 1 号分片的 Pod 上运行，支持自动故障转移
@@ -293,9 +301,9 @@ Pod 侧（[`Config`](pkg/shard/config.go)）：
 | `SelfHost` / `ShardingPort` | `"localhost"` / `54321` | 当前 Pod 对外通告的主机地址与 gRPC 端口。 |
 | `ShardManagerHost` / `ShardManagerPort` | `"localhost"` / `8080` | Shard Manager gRPC 连接地址。 |
 | `ServerVersion` | `"1.0.0"` | 滚动升级期间用于版本感知分配的 Pod 版本号。 |
-| `EntityMaxIdleTime` | `1m` | 实体空闲多久后触发自动回收。 |
+| `PassivateIdleEntityAfter` | `1m` | 实体空闲多久后触发自动钝化。 |
 | `EntityTerminationTimeout` | `3s` | 排空停止实体时的优雅退出宽限时间。 |
-| `SendTimeout` | `10s` | `Send` / `SendDiscard` 默认超时时间（设为 `NoSendTimeout` 可禁用）。 |
+| `AskTimeout` | `10s` | `Ask` / `TellAck` 默认超时时间（设为 `NoAskTimeout` 可禁用）。 |
 | `UnregisterRetryInterval` / `UnregisterRetryCount` | `3s` / `5` | 节点优雅注销的重试间隔与最大次数。 |
 
 Manager 侧（[`Config`](pkg/manager/config.go)）：
@@ -348,16 +356,17 @@ Manager 侧（[`Config`](pkg/manager/config.go)）：
 1. **分片放置与滚动升级** — 优先分配尚未归属的分片；随后每轮最多按 `RebalanceRate` 迁移分片以均衡负载。当集群中存在多个 `ServerVersion`（滚动发布期间）时，常规迁移会暂停，未分配分片仅优先分配给最高版本的 Pod。
 2. **安全移交（Safe handoff）** — 迁移分片前会先对相关 Pod 进行存活探测，随后**先向旧 Pod 调用 `UnassignShards`** 排空并停止本地实体，仅对成功卸载的分片再调用 `AssignShards`。
 3. **故障自愈** — 发送失败时会通过 `NotifyUnhealthyPod` 上报异常 Pod；Manager 调用 `PodsHealth` 确认其已下线后将其注销，并将分片重新分配到存活节点。
-4. **迁移期间的流处理** — 正在进行中的响应流若因再均衡或节点失联而中断，会向上层返回 `ErrStreamCancelled`，`StreamAutoRestart` 与 `DuplexAutoRestart` 会捕获该错误并依据游标自动续传。
+4. **迁移期间的流处理** — 正在进行中的响应流若因再均衡或节点失联而中断，会向上层返回 `ErrStreamCancelled`，`AskStreamAutoRestart` 与 `AskDuplexAutoRestart` 会捕获该错误并依据游标自动续传。
 
 ## 构建与测试
 
 可直接使用 `Makefile` 目标或运行对应的 Go 命令：
 
 ```sh
-# 代码格式化与静态检查
+# 代码格式化、静态检查与 Lint
 gofmt -s -w .          # 或: make fmt
 go vet ./...           # 或: make vet
+make lint              # 对全部子模块运行 golangci-lint
 
 # 单元测试（启用竞态检测）
 go test -race -count=1 ./...   # 或: make test

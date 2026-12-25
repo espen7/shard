@@ -570,8 +570,8 @@ func (s *Sharding) LocalEntities(recipient Recipient) []string {
 	return mgr.entityIDs()
 }
 
-// TerminateLocalEntity requests an asynchronous graceful stop for a local entity.
-func (s *Sharding) TerminateLocalEntity(recipient Recipient, entityID string) {
+// PassivateLocalEntity requests an asynchronous graceful passivation for a local entity.
+func (s *Sharding) PassivateLocalEntity(recipient Recipient, entityID string) {
 	s.entitiesMu.RLock()
 	mgr := s.entityStates[recipient.Name()]
 	s.entitiesMu.RUnlock()
@@ -585,10 +585,10 @@ func (s *Sharding) SubscribeRegistrationEvents(ctx context.Context) <-chan Regis
 	return s.regEvents.Subscribe(ctx)
 }
 
-// RegisterEntity registers an EntityType and returns an unregister function that stops its entities.
+// RegisterEntity registers an EntityTypeKey and returns an unregister function that stops its entities.
 func RegisterEntity[Msg any](
 	s *Sharding,
-	entityType *EntityType[Msg],
+	typeKey *EntityTypeKey[Msg],
 	behavior BehaviorFunc[Msg],
 	opts ...EntityOptions[Msg],
 ) (func(), error) {
@@ -598,18 +598,18 @@ func RegisterEntity[Msg any](
 	} else {
 		opt = DefaultEntityOptions[Msg]()
 	}
-	unreg, err := registerRecipient(s, entityType, behavior, opt)
+	unreg, err := registerRecipient(s, typeKey, behavior, opt)
 	if err != nil {
 		return nil, err
 	}
-	s.regEvents.Publish(RegistrationEvent{Kind: EventEntityRegistered, Name: entityType.Name()})
+	s.regEvents.Publish(RegistrationEvent{Kind: EventEntityRegistered, Name: typeKey.Name()})
 	return unreg, nil
 }
 
-// RegisterTopic registers a TopicType and returns an unregister function.
+// RegisterTopic registers a TopicTypeKey and returns an unregister function.
 func RegisterTopic[Msg any](
 	s *Sharding,
-	topicType *TopicType[Msg],
+	topicKey *TopicTypeKey[Msg],
 	behavior BehaviorFunc[Msg],
 	opts ...EntityOptions[Msg],
 ) (func(), error) {
@@ -619,11 +619,11 @@ func RegisterTopic[Msg any](
 	} else {
 		opt = DefaultEntityOptions[Msg]()
 	}
-	unreg, err := registerRecipient(s, topicType, behavior, opt)
+	unreg, err := registerRecipient(s, topicKey, behavior, opt)
 	if err != nil {
 		return nil, err
 	}
-	s.regEvents.Publish(RegistrationEvent{Kind: EventTopicRegistered, Name: topicType.Name()})
+	s.regEvents.Publish(RegistrationEvent{Kind: EventTopicRegistered, Name: topicKey.Name()})
 	return unreg, nil
 }
 

@@ -16,7 +16,7 @@
 - **Sharding（`pkg/shard`）**：
   - 启动时通过 `ShardManagerClient.GetAssignments` 拉取初始分片表（对并发的 `HandleAssign` / `HandleUnassign` 做 CAS 保护），并通过 `Storage.WatchAssignments` 持续监听变更。
   - 基于 `ShardID(entityID, NumberOfShards)` 计算目标分片并直接路由到归属 Pod。默认使用 `FNV1aShardID`，也提供兼容 JVM 的 `JavaStringShardID`。
-  - 通过每个类型独立的 `entityManager` 托管 `EntityType` 与 `TopicType` 实例，支持串行/并发邮箱、`MailboxCapacity` 限制、`LoadEntity` 准入控制、`ConcurrentMessage` / `UninterruptibleMessage` 特性、`EntityInterceptor` 拦截器与空闲实体回收。
+  - 通过每个类型独立的 `entityManager` 托管 `EntityTypeKey` 与 `TopicTypeKey` 实例，支持串行/并发邮箱、`MailboxCapacity` 限制、`LoadEntity` 准入控制、`ConcurrentMessage` / `UninterruptibleMessage` 特性、`EntityInterceptor` 拦截器与空闲钝化回收。
   - 在持有 `1` 号分片且未处于关闭状态的 Pod 上托管集群单例。
 
 - **传输层（`pkg/grpc`）**：

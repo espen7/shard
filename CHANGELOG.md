@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- Proto.Actor-style persistent bidirectional `ShardingService.SendBatch` stream with adaptive batching, per-batch `entity_types`/`entity_ids` string interning, multi-stream sharding (`BatchStreamCount`, `BatchMaxSize`, `BatchQueueCapacity`), automatic reconnect, and transparent fallback to unary `Send` on `codes.Unimplemented` peers.
+- Optional `shard.FireAndForgetPods` transport extension and non-blocking `EntityRef.Tell` delivery (no remote enqueue ACK wait; falls back to `TellAck` when unsupported).
+- Runnable Go doc examples in `pkg/shard/example_test.go` (`Example`, `ExampleAsk`, `ExampleAskStream`, `ExampleAskDuplex`, `ExampleEntityRef_TellStream`, `ExampleNewBroadcaster`).
+- `golangci-lint` v2 configuration (`.golangci.yml`), multi-module `Makefile` targets (`lint`, `vet`, `test`, `build`, `tidy`), updated CI/release workflows, and `scripts/tag-release.sh` for coordinated multi-module tagging.
+
+### Changed
+
+- **Breaking (API naming aligned with Akka Cluster Sharding)**:
+  - `EntityType[Msg]` / `NewEntityType` → `EntityTypeKey[Msg]` / `NewEntityTypeKey`
+  - `TopicType[Msg]` / `NewTopicType` → `TopicTypeKey[Msg]` / `NewTopicTypeKey`
+  - `Messenger[Msg]` / `NewMessenger` → value-type `EntityRef[Msg]` / `EntityRefFor` (zero heap allocation)
+  - `Send` / `SendRaw` / `SendDiscard` / `SendStream` → `Ask` / `AskRaw` / `TellAck` / `TellStream`
+  - `OpenStream` / `OpenDuplex` / `StreamAutoRestart` / `DuplexAutoRestart` → `AskStream` / `AskDuplex` / `AskStreamAutoRestart` / `AskDuplexAutoRestart`
+  - `Config.EntityMaxIdleTime` / `EntityOptions.MaxIdleTime` / `Sharding.TerminateLocalEntity` → `Config.PassivateIdleEntityAfter` / `EntityOptions.PassivateIdleAfter` / `Sharding.PassivateLocalEntity`
+  - `Config.SendTimeout` / `NoSendTimeout` / `ErrSendTimeout` / `SendTimeoutError` → `Config.AskTimeout` / `NoAskTimeout` / `ErrAskTimeout` / `AskTimeoutError`
+  - `Broadcaster.BroadcastDiscard` → `Broadcaster.BroadcastTellAck`
+- **Breaking (Multi-module layout)**: Split optional backends and binaries (`pkg/storage/redis`, `pkg/health/k8s`, `cmd/shard-manager`, `examples`) into independent Go submodules wired via `go.work`, reducing root `go.mod` direct dependencies to `google.golang.org/grpc` and `google.golang.org/protobuf`.
+
+### Fixed
+
+- Snapshot initial rebalance inputs before spawning goroutines in `ShardManager`.
+- Fixed guide examples referencing `RegisterEntity`, `LoadEntity`, `UnboundedMailbox`, and `Config.EntityInterceptor`.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

@@ -27,3 +27,6 @@ coverage.*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Go workspace sum file
+go.work.sum

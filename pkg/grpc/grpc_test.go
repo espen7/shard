@@ -52,26 +52,26 @@ func newRPCCodec() *shard.JSONCodec[rpcMsg] {
 	return c
 }
 
-func listenTCP(t *testing.T) (net.Listener, shard.PodAddress) {
-	t.Helper()
+func listenTCP(tb testing.TB) (net.Listener, shard.PodAddress) {
+	tb.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("listen tcp: %v", err)
+		tb.Fatalf("listen tcp: %v", err)
 	}
 	host, portStr, err := net.SplitHostPort(lis.Addr().String())
 	if err != nil {
-		t.Fatalf("split host port: %v", err)
+		tb.Fatalf("split host port: %v", err)
 	}
 	port, err := strconv.Atoi(portStr)
 	if err != nil {
-		t.Fatalf("parse port: %v", err)
+		tb.Fatalf("parse port: %v", err)
 	}
 	return lis, shard.PodAddress{Host: host, Port: port}
 }
 
 func TestGrpcTransportAndManager(t *testing.T) {
 	ctx := context.Background()
-	entityType := shard.NewEntityType("rpc-entity", newRPCCodec())
+	entityKey := shard.NewEntityTypeKey("rpc-entity", newRPCCodec())
 
 	t.Run("end-to-end unary, client stream, server stream, duplex, and role check", func(t *testing.T) {
 		storage := shard.NewMemoryStorage()
@@ -121,7 +121,7 @@ func TestGrpcTransportAndManager(t *testing.T) {
 		}
 		defer func() { _ = sharding.Close(ctx) }()
 
-		unreg, err := shard.RegisterEntity(sharding, entityType, func(_ context.Context, _ string) (shard.EntityHandler[rpcMsg], func(context.Context) error, error) {
+		unreg, err := shard.RegisterEntity(sharding, entityKey, func(_ context.Context, _ string) (shard.EntityHandler[rpcMsg], func(context.Context) error, error) {
 			return shard.EntityHandlerFunc[rpcMsg](func(_ context.Context, msg rpcMsg) (any, error) {
 				switch m := msg.(type) {
 				case echoReq:
@@ -193,8 +193,7 @@ func TestGrpcTransportAndManager(t *testing.T) {
 			t.Fatalf("expected FailedPrecondition on mismatched role, got %v", roleErr)
 		}
 
-		// Client pod with SimulateRemotePods-equivalent: force remote gRPC roundtrips via a second client Sharding or direct Messenger on a non-owning address.
-		// Here we stand up a thin caller pod that only sends messages over gRPC without hosting shards.
+		// Client pod with SimulateRemotePods-equivalent: force remote gRPC roundtrips via a thin caller pod that only sends messages over gRPC without hosting shards.
 		callerCfg := podCfg
 		callerCfg.ShardingPort = podAddr.Port + 10000 // distinct address so isLocal() is false
 		caller, err := shard.New(ctx, callerCfg, storage, grpcPods, mgrClient)
@@ -203,30 +202,30 @@ func TestGrpcTransportAndManager(t *testing.T) {
 		}
 		defer func() { _ = caller.Close(ctx) }()
 
-		m := shard.NewMessenger(caller, entityType)
+		ref := shard.EntityRefFor(caller, entityKey, "ent-1")
 
-		// Unary over gRPC
-		got, err := shard.Send[rpcMsg, string](ctx, m, "ent-1", echoReq{Text: "grpc"})
+		// Ask over gRPC
+		got, err := shard.Ask[rpcMsg, string](ctx, ref, echoReq{Text: "grpc"})
 		if err != nil || got != "hi:grpc" {
-			t.Fatalf("unary Send over gRPC = %q (err=%v)", got, err)
+			t.Fatalf("Ask over gRPC = %q (err=%v)", got, err)
 		}
 
 		// Typed error over gRPC
-		_, err = shard.Send[rpcMsg, string](ctx, m, "ent-1", failReq{Msg: "boom"})
+		_, err = shard.Ask[rpcMsg, string](ctx, ref, failReq{Msg: "boom"})
 		var re *rpcErr
 		if !errors.As(err, &re) || re.Reason != "boom" {
 			t.Fatalf("expected *rpcErr{Reason:boom}, got %v", err)
 		}
 
-		// SendStream over gRPC
-		if err := m.SendStream(ctx, "ent-1", shard.StreamFromSlice([]rpcMsg{echoReq{Text: "a"}, echoReq{Text: "b"}})); err != nil {
-			t.Fatalf("SendStream over gRPC: %v", err)
+		// TellStream over gRPC
+		if err := ref.TellStream(ctx, shard.StreamFromSlice([]rpcMsg{echoReq{Text: "a"}, echoReq{Text: "b"}})); err != nil {
+			t.Fatalf("TellStream over gRPC: %v", err)
 		}
 
 		// Server streaming over gRPC
-		rs, err := shard.OpenStream[rpcMsg, int](ctx, m, "ent-1", sumStreamReq{Count: 3})
+		rs, err := shard.AskStream[rpcMsg, int](ctx, ref, sumStreamReq{Count: 3})
 		if err != nil {
-			t.Fatalf("OpenStream over gRPC: %v", err)
+			t.Fatalf("AskStream over gRPC: %v", err)
 		}
 		var nums []int
 		for v, iterErr := range rs.All(ctx) {
@@ -240,9 +239,9 @@ func TestGrpcTransportAndManager(t *testing.T) {
 		}
 
 		// Bidi duplex streaming over gRPC
-		ds, err := shard.OpenDuplex[rpcMsg, string, string](ctx, m, "ent-1", duplexUpperReq{}, shard.StreamFromSlice([]string{"x", "y"}))
+		ds, err := shard.AskDuplex[rpcMsg, string, string](ctx, ref, duplexUpperReq{}, shard.StreamFromSlice([]string{"x", "y"}))
 		if err != nil {
-			t.Fatalf("OpenDuplex over gRPC: %v", err)
+			t.Fatalf("AskDuplex over gRPC: %v", err)
 		}
 		var out []string
 		for v, iterErr := range ds.All(ctx) {

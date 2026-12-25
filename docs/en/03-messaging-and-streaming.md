@@ -4,42 +4,48 @@ English | [简体中文](../zh-CN/03-messaging-and-streaming.md)
 
 [← Entities and Codecs](02-entities-and-codecs.md) · [Documentation Index](../README.md) · [Next: Topics, Singletons, and Interceptors →](04-topics-singletons-interceptors.md)
 
-`shard.Messenger[Msg]` is the typed client for talking to entities. It resolves the target pod from the local assignment table, forwards messages over `Pods` (gRPC in multi-pod clusters), and retries transparently when a shard is in flight.
+`shard.EntityRef[Msg]` is the lightweight value handle for talking to a specific entity. It resolves the target pod from the local assignment table, forwards messages over `Pods` (gRPC in multi-pod clusters), and retries transparently when a shard is in flight.
 
 ```go
-m := shard.NewMessenger(sharding, guild.Type)
+ref := shard.EntityRefFor(sharding, guild.TypeKey, "guild-1")
 ```
 
-## Request / Response (`Send`)
+## Request / Response (`Ask`)
 
-`Send` delivers a message and waits for a typed reply:
+`Ask` delivers a message and waits for a typed reply:
 
 ```go
-members, err := shard.Send[guild.Msg, []string](ctx, m, "guild-1", guild.Join{UserID: "alice"})
+members, err := shard.Ask[guild.Msg, []string](ctx, ref, guild.Join{UserID: "alice"})
 if err != nil {
 	var fullErr *guild.GuildFullError
 	switch {
 	case errors.As(err, &fullErr):
 		// Typed business error returned by the entity
 	case shard.IsClusterError(err):
-		// Cluster/transport error (e.g., ErrSendTimeout, ErrMailboxFull, ErrPodUnavailable)
+		// Cluster/transport error (e.g., ErrAskTimeout, ErrMailboxFull, ErrPodUnavailable)
 	default:
 		// Unregistered plain error returned by the entity
 	}
 }
 ```
 
-By default, `Send` applies `Config.SendTimeout` (`10s`) unless `ctx` already has an earlier deadline. Set `SendTimeout: shard.NoSendTimeout` to disable the default timeout.
+By default, `Ask` applies `Config.AskTimeout` (`10s`) unless `ctx` already has an earlier deadline. Set `AskTimeout: shard.NoAskTimeout` (or call `ref.WithTimeout(shard.NoAskTimeout)`) to disable the default timeout.
 
-## Fire-and-Forget (`SendDiscard`)
+## Fire-and-Forget (`Tell` and `TellAck`)
 
-`SendDiscard` returns once the target pod accepts the message into the entity's mailbox (without waiting for `Handle` to finish):
+`Tell` sends asynchronously over the persistent `SendBatch` stream without waiting for a remote enqueue acknowledgement:
 
 ```go
-err := m.SendDiscard(ctx, "guild-1", guild.Leave{UserID: "alice"})
+err := ref.Tell(ctx, guild.Leave{UserID: "alice"})
 ```
 
-## Server Streaming (`OpenStream`)
+`TellAck` returns once the target pod accepts the message into the entity's mailbox (without waiting for `Handle` to finish):
+
+```go
+err := ref.TellAck(ctx, guild.Leave{UserID: "alice"})
+```
+
+## Server Streaming (`AskStream`)
 
 Return `shard.Streamed[Out]` from an `EntityHandler` to stream values back to the caller. Calling `emit` blocks for backpressure and returns an error if the consumer cancels or the entity shuts down.
 
@@ -65,7 +71,7 @@ case StreamMembers:
 Consume the returned `*shard.Stream[T]` with Go's `iter.Seq2` helper `stream.All(ctx)`:
 
 ```go
-stream, err := shard.OpenStream[guild.Msg, string](ctx, m, "guild-1", guild.StreamMembers{})
+stream, err := shard.AskStream[guild.Msg, string](ctx, ref, guild.StreamMembers{})
 if err != nil {
 	return err
 }
@@ -80,21 +86,21 @@ for member, iterErr := range stream.All(ctx) {
 }
 ```
 
-## Client Streaming (`SendStream`)
+## Client Streaming (`TellStream`)
 
-Push a stream of messages into an entity using `m.SendStream`:
+Push a stream of messages into an entity using `ref.TellStream`:
 
 ```go
 events := shard.StreamFromSlice([]guild.Msg{
 	guild.Join{UserID: "alice"},
 	guild.Join{UserID: "bob"},
 })
-err := m.SendStream(ctx, "guild-1", events)
+err := ref.TellStream(ctx, events)
 ```
 
 You can also create custom producers with `shard.NewStream[T](bufferSize)` and write items via the returned writer, closing it with `CloseWithError(nil)` on EOF or an error on failure.
 
-## Bidirectional Streaming (`OpenDuplex`)
+## Bidirectional Streaming (`AskDuplex`)
 
 Return `shard.Duplex[In, Out]` from the entity handler to both consume an incoming `*shard.Stream[In]` and emit outgoing `Out` values concurrently:
 
@@ -120,7 +126,7 @@ case OpenChat:
 **Caller side:**
 
 ```go
-out, err := shard.OpenDuplex[ChatMsg, ChatIn, ChatOut](ctx, m, "room-1", OpenChat{}, inStream)
+out, err := shard.AskDuplex[ChatMsg, ChatIn, ChatOut](ctx, ref, OpenChat{}, inStream)
 if err != nil {
 	return err
 }
@@ -129,11 +135,11 @@ defer out.Close()
 
 ## Auto-Restarting Streams
 
-During a rebalance or pod failure, active streams terminate with `ErrStreamCancelled` (`*StreamCancelledError`). For cursor-based subscriptions, `StreamAutoRestart` and `DuplexAutoRestart` automatically reopen the stream from the last observed cursor:
+During a rebalance or pod failure, active streams terminate with `ErrStreamCancelled` (`*StreamCancelledError`). For cursor-based subscriptions, `AskStreamAutoRestart` and `AskDuplexAutoRestart` automatically reopen the stream from the last observed cursor:
 
 ```go
-resumed := shard.StreamAutoRestart[MyMsg, int64, Event](
-	ctx, m, "feed-1", 0,
+resumed := shard.AskStreamAutoRestart[MyMsg, int64, Event](
+	ctx, ref, 0,
 	func(cursor int64) MyMsg { return ReadFrom{Offset: cursor} },
 	func(_ int64, ev Event) int64 { return ev.Offset },
 )
@@ -147,16 +153,17 @@ for ev, err := range resumed.All(ctx) {
 }
 ```
 
-Use `shard.DuplexAutoRestart` when you need the same automatic recovery behavior for bidirectional streams.
+Use `shard.AskDuplexAutoRestart` when you need the same automatic recovery behavior for bidirectional streams.
 
 ## Summary of Messaging APIs
 
 | Pattern | Entity Return | Caller API |
 |---|---|---|
-| Request / Response | `(reply, err)` | `shard.Send[Msg, Reply](ctx, m, id, msg)` |
-| Fire-and-Forget | `(nil, err)` | `m.SendDiscard(ctx, id, msg)` |
-| Server Stream | `shard.Streamed[Out]` | `shard.OpenStream[Msg, Out](ctx, m, id, msg)` |
-| Client Stream | handled per item | `m.SendStream(ctx, id, stream)` |
-| Duplex Stream | `shard.Duplex[In, Out]` | `shard.OpenDuplex[Msg, In, Out](ctx, m, id, initMsg, inStream)` |
-| Auto-Restart Stream | `shard.Streamed[Out]` | `shard.StreamAutoRestart(...)` |
-| Auto-Restart Duplex | `shard.Duplex[In, Out]` | `shard.DuplexAutoRestart(...)` |
+| Request / Response | `(reply, err)` | `shard.Ask[Msg, Reply](ctx, ref, msg)` |
+| Fire-and-Forget (no ACK) | `(nil, err)` | `ref.Tell(ctx, msg)` |
+| Enqueue-ACK Tell | `(nil, err)` | `ref.TellAck(ctx, msg)` |
+| Server Stream | `shard.Streamed[Out]` | `shard.AskStream[Msg, Out](ctx, ref, msg)` |
+| Client Stream | handled per item | `ref.TellStream(ctx, stream)` |
+| Duplex Stream | `shard.Duplex[In, Out]` | `shard.AskDuplex[Msg, In, Out](ctx, ref, initMsg, inStream)` |
+| Auto-Restart Stream | `shard.Streamed[Out]` | `shard.AskStreamAutoRestart(...)` |
+| Auto-Restart Duplex | `shard.Duplex[In, Out]` | `shard.AskDuplexAutoRestart(...)` |
