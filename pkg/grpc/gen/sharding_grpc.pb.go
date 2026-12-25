@@ -28,6 +28,7 @@ const (
 	ShardingService_SendStream_FullMethodName                 = "/ShardingService/SendStream"
 	ShardingService_SendStreamAndReceiveStream_FullMethodName = "/ShardingService/SendStreamAndReceiveStream"
 	ShardingService_PingShards_FullMethodName                 = "/ShardingService/PingShards"
+	ShardingService_SendBatch_FullMethodName                  = "/ShardingService/SendBatch"
 )
 
 // ShardingServiceClient is the client API for ShardingService service.
@@ -48,6 +49,8 @@ type ShardingServiceClient interface {
 	SendStreamAndReceiveStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[BinaryMessage, SendResponse], error)
 	// PingShards performs a lightweight liveness probe used by the Shard Manager before rebalancing or via PingPodsHealth.
 	PingShards(ctx context.Context, in *PingShardsRequest, opts ...grpc.CallOption) (*PingShardsResponse, error)
+	// SendBatch opens a long-lived Proto.Actor-style bidirectional stream for batched entity/topic messaging.
+	SendBatch(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[MessageBatch, ReplyBatch], error)
 }
 
 type shardingServiceClient struct {
@@ -124,6 +127,19 @@ func (c *shardingServiceClient) PingShards(ctx context.Context, in *PingShardsRe
 	return out, nil
 }
 
+func (c *shardingServiceClient) SendBatch(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[MessageBatch, ReplyBatch], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ShardingService_ServiceDesc.Streams[2], ShardingService_SendBatch_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[MessageBatch, ReplyBatch]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ShardingService_SendBatchClient = grpc.BidiStreamingClient[MessageBatch, ReplyBatch]
+
 // ShardingServiceServer is the server API for ShardingService service.
 // All implementations must embed UnimplementedShardingServiceServer
 // for forward compatibility.
@@ -142,6 +158,8 @@ type ShardingServiceServer interface {
 	SendStreamAndReceiveStream(grpc.BidiStreamingServer[BinaryMessage, SendResponse]) error
 	// PingShards performs a lightweight liveness probe used by the Shard Manager before rebalancing or via PingPodsHealth.
 	PingShards(context.Context, *PingShardsRequest) (*PingShardsResponse, error)
+	// SendBatch opens a long-lived Proto.Actor-style bidirectional stream for batched entity/topic messaging.
+	SendBatch(grpc.BidiStreamingServer[MessageBatch, ReplyBatch]) error
 	mustEmbedUnimplementedShardingServiceServer()
 }
 
@@ -169,6 +187,9 @@ func (UnimplementedShardingServiceServer) SendStreamAndReceiveStream(grpc.BidiSt
 }
 func (UnimplementedShardingServiceServer) PingShards(context.Context, *PingShardsRequest) (*PingShardsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PingShards not implemented")
+}
+func (UnimplementedShardingServiceServer) SendBatch(grpc.BidiStreamingServer[MessageBatch, ReplyBatch]) error {
+	return status.Error(codes.Unimplemented, "method SendBatch not implemented")
 }
 func (UnimplementedShardingServiceServer) mustEmbedUnimplementedShardingServiceServer() {}
 func (UnimplementedShardingServiceServer) testEmbeddedByValue()                         {}
@@ -277,6 +298,13 @@ func _ShardingService_PingShards_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ShardingService_SendBatch_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(ShardingServiceServer).SendBatch(&grpc.GenericServerStream[MessageBatch, ReplyBatch]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ShardingService_SendBatchServer = grpc.BidiStreamingServer[MessageBatch, ReplyBatch]
+
 // ShardingService_ServiceDesc is the grpc.ServiceDesc for ShardingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -310,6 +338,12 @@ var ShardingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "SendStreamAndReceiveStream",
 			Handler:       _ShardingService_SendStreamAndReceiveStream_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "SendBatch",
+			Handler:       _ShardingService_SendBatch_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
 		},

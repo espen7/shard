@@ -70,6 +70,12 @@ type Pods interface {
 	SendStreamAndReceiveStream(ctx context.Context, pod PodAddress, msgs *Stream[BinaryMessage]) (*Stream[BinaryReply], error)
 }
 
+// FireAndForgetPods is an optional extension of Pods for non-blocking, Proto.Actor-style Tell delivery
+// that enqueues a message onto the transport without waiting for a remote acknowledgement.
+type FireAndForgetPods interface {
+	SendFireAndForget(ctx context.Context, pod PodAddress, msg BinaryMessage) error
+}
+
 // PodsHealth checks whether an unresponsive pod is still alive.
 type PodsHealth interface {
 	IsAlive(ctx context.Context, pod Pod) bool

@@ -35,6 +35,9 @@ func (NoopPods) SendStreamAndReceiveStream(context.Context, PodAddress, *Stream[
 	return EmptyStream[BinaryReply](), nil
 }
 
+// SendFireAndForget implements FireAndForgetPods as a no-op.
+func (NoopPods) SendFireAndForget(context.Context, PodAddress, BinaryMessage) error { return nil }
+
 // NoopPodsHealth considers all pods alive.
 type NoopPodsHealth struct{}
 
@@ -134,6 +137,12 @@ func (p *LocalPods) SendStream(ctx context.Context, _ PodAddress, msgs *Stream[B
 // SendStreamAndReceiveStream dispatches msgs directly to the bound local Sharding instance.
 func (p *LocalPods) SendStreamAndReceiveStream(ctx context.Context, _ PodAddress, msgs *Stream[BinaryMessage]) (*Stream[BinaryReply], error) {
 	return p.target().HandleSendStreamAndReceiveStream(ctx, msgs)
+}
+
+// SendFireAndForget dispatches msg directly to the bound local Sharding instance and ignores the reply.
+func (p *LocalPods) SendFireAndForget(ctx context.Context, _ PodAddress, msg BinaryMessage) error {
+	_, err := p.target().HandleSend(ctx, msg)
+	return err
 }
 
 // NewLocalSharding builds a single-pod Sharding instance wired with LocalPods,

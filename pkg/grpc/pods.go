@@ -19,22 +19,24 @@ type GrpcPods struct {
 	cfg      Config
 	dialOpts []grpc.DialOption
 
-	mu     sync.RWMutex
-	conns  map[shard.PodAddress]*grpc.ClientConn
-	closed bool
+	mu        sync.RWMutex
+	conns     map[shard.PodAddress]*grpc.ClientConn
+	endpoints map[shard.PodAddress]*podEndpoint
+	closed    bool
 }
 
 // NewPods creates a GrpcPods transport pool. Call Close on shutdown to close all open channels.
 func NewPods(cfg Config) *GrpcPods {
 	normalized := cfg.normalized()
 	return &GrpcPods{
-		cfg:      normalized,
-		dialOpts: normalized.buildDialOptions(),
-		conns:    make(map[shard.PodAddress]*grpc.ClientConn),
+		cfg:       normalized,
+		dialOpts:  normalized.buildDialOptions(),
+		conns:     make(map[shard.PodAddress]*grpc.ClientConn),
+		endpoints: make(map[shard.PodAddress]*podEndpoint),
 	}
 }
 
-// Close closes all cached pod gRPC connections.
+// Close closes all cached batch streams and pod gRPC connections.
 func (p *GrpcPods) Close() error {
 	p.mu.Lock()
 	if p.closed {
@@ -42,12 +44,22 @@ func (p *GrpcPods) Close() error {
 		return nil
 	}
 	p.closed = true
+	endpoints := make([]*podEndpoint, 0, len(p.endpoints))
+	for addr, ep := range p.endpoints {
+		endpoints = append(endpoints, ep)
+		delete(p.endpoints, addr)
+	}
 	conns := make([]*grpc.ClientConn, 0, len(p.conns))
 	for addr, conn := range p.conns {
 		conns = append(conns, conn)
 		delete(p.conns, addr)
 	}
 	p.mu.Unlock()
+
+	// Stop batch streams before closing underlying gRPC channels.
+	for _, ep := range endpoints {
+		ep.close()
+	}
 
 	var firstErr error
 	for _, conn := range conns {
@@ -140,8 +152,56 @@ func (p *GrpcPods) Ping(ctx context.Context, pod shard.PodAddress) error {
 	return mapClientError(pod, false, err)
 }
 
+func (p *GrpcPods) endpoint(pod shard.PodAddress) (*podEndpoint, error) {
+	p.mu.RLock()
+	closed := p.closed
+	ep, ok := p.endpoints[pod]
+	p.mu.RUnlock()
+	if closed {
+		return nil, &shard.PodUnavailableError{Pod: pod}
+	}
+	if ok {
+		return ep, nil
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, &shard.PodUnavailableError{Pod: pod}
+	}
+	if existing, exists := p.endpoints[pod]; exists {
+		return existing, nil
+	}
+	conn, exists := p.conns[pod]
+	if !exists {
+		created, err := grpc.NewClient(pod.String(), p.dialOpts...)
+		if err != nil {
+			return nil, &shard.PodUnavailableError{Pod: pod, Err: err}
+		}
+		p.conns[pod] = created
+		conn = created
+	}
+	ep = newPodEndpoint(pod, conn, p.cfg)
+	p.endpoints[pod] = ep
+	return ep, nil
+}
+
 // SendMessage sends a unary or fire-and-forget BinaryMessage to pod.
+// When batch streaming is enabled (default), it routes through the persistent SendBatch stream
+// and automatically falls back to unary Send if the peer returns codes.Unimplemented.
 func (p *GrpcPods) SendMessage(ctx context.Context, pod shard.PodAddress, msg shard.BinaryMessage) (shard.BinaryReply, error) {
+	if !p.cfg.DisableBatchStream {
+		ep, err := p.endpoint(pod)
+		if err != nil {
+			return shard.BinaryReply{}, err
+		}
+		if !ep.unsupported.Load() {
+			reply, sendErr := ep.send(ctx, msg)
+			if !errors.Is(sendErr, errBatchUnsupported) {
+				return reply, sendErr
+			}
+		}
+	}
 	c, err := p.client(pod)
 	if err != nil {
 		return shard.BinaryReply{}, err
@@ -151,6 +211,26 @@ func (p *GrpcPods) SendMessage(ctx context.Context, pod shard.PodAddress, msg sh
 		return shard.BinaryReply{}, mapClientError(pod, false, err)
 	}
 	return fromProtoSendResponse(resp), nil
+}
+
+// SendFireAndForget implements shard.FireAndForgetPods using the persistent SendBatch stream.
+// When batch streaming is disabled or unsupported by the peer, it falls back to unary Send.
+func (p *GrpcPods) SendFireAndForget(ctx context.Context, pod shard.PodAddress, msg shard.BinaryMessage) error {
+	msg.ExpectsReply = false
+	if !p.cfg.DisableBatchStream {
+		ep, err := p.endpoint(pod)
+		if err != nil {
+			return err
+		}
+		if !ep.unsupported.Load() {
+			tellErr := ep.tell(ctx, msg)
+			if !errors.Is(tellErr, errBatchUnsupported) {
+				return tellErr
+			}
+		}
+	}
+	_, err := p.SendMessage(ctx, pod, msg)
+	return err
 }
 
 // SendStream streams ordered fire-and-forget messages to pod.

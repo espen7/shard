@@ -18,6 +18,8 @@ service ShardingService {
     rpc SendStreamAndReceiveStream (stream BinaryMessage) returns (stream SendResponse) {}
     // PingShards performs a lightweight liveness probe used by the Shard Manager before rebalancing or via PingPodsHealth.
     rpc PingShards (PingShardsRequest) returns (PingShardsResponse) {}
+    // SendBatch opens a long-lived Proto.Actor-style bidirectional stream for batched entity/topic messaging.
+    rpc SendBatch (stream MessageBatch) returns (stream ReplyBatch) {}
 }
 
 // AssignShardsRequest instructs a pod to take ownership of one or more shards.
@@ -134,3 +136,43 @@ message PingShardsRequest {}
 
 // PingShardsResponse is the empty acknowledgement returned by a healthy pod.
 message PingShardsResponse {}
+
+// MessageBatch packs multiple entity/topic messages into a single frame with per-batch string interning.
+message MessageBatch {
+    // Deduplicated table of EntityType/TopicType names referenced by MessageEnvelope.entity_type_idx.
+    repeated string entity_types       = 1;
+    // Deduplicated table of entity/topic IDs referenced by MessageEnvelope.entity_id_idx.
+    repeated string entity_ids         = 2;
+    // Ordered envelopes carried in this batch.
+    repeated MessageEnvelope envelopes = 3;
+}
+
+// MessageEnvelope describes a single message inside a MessageBatch.
+message MessageEnvelope {
+    // Correlation identifier assigned by the client; 0 indicates fire-and-forget Tell with no reply emitted.
+    uint64 seq_id         = 1;
+    // Zero-based index into MessageBatch.entity_types.
+    int32 entity_type_idx = 2;
+    // Zero-based index into MessageBatch.entity_ids.
+    int32 entity_id_idx   = 3;
+    // Codec-encoded message payload.
+    bytes body            = 4;
+    // When true, waits for and returns the handler reply; when false, returns an empty Success once enqueued (if seq_id != 0).
+    bool expects_reply    = 5;
+    // Optional per-message timeout in milliseconds for Ask handlers; 0 means inherit stream context.
+    int64 timeout_ms      = 6;
+}
+
+// ReplyBatch packs multiple correlated responses emitted by the server on a SendBatch stream.
+message ReplyBatch {
+    // Correlated replies corresponding to non-zero seq_id envelopes.
+    repeated ReplyEnvelope replies = 1;
+}
+
+// ReplyEnvelope correlates a SendResponse with the originating MessageEnvelope.seq_id.
+message ReplyEnvelope {
+    // Correlation identifier matching MessageEnvelope.seq_id.
+    uint64 seq_id         = 1;
+    // Delivery or handler outcome.
+    SendResponse response = 2;
+}

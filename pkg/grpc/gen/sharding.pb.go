@@ -578,6 +578,262 @@ func (*PingShardsResponse) Descriptor() ([]byte, []int) {
 	return file_shard_v1_sharding_proto_rawDescGZIP(), []int{7}
 }
 
+// MessageBatch packs multiple entity/topic messages into a single frame with per-batch string interning.
+type MessageBatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deduplicated table of EntityType/TopicType names referenced by MessageEnvelope.entity_type_idx.
+	EntityTypes []string `protobuf:"bytes,1,rep,name=entity_types,json=entityTypes,proto3" json:"entity_types,omitempty"`
+	// Deduplicated table of entity/topic IDs referenced by MessageEnvelope.entity_id_idx.
+	EntityIds []string `protobuf:"bytes,2,rep,name=entity_ids,json=entityIds,proto3" json:"entity_ids,omitempty"`
+	// Ordered envelopes carried in this batch.
+	Envelopes     []*MessageEnvelope `protobuf:"bytes,3,rep,name=envelopes,proto3" json:"envelopes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MessageBatch) Reset() {
+	*x = MessageBatch{}
+	mi := &file_shard_v1_sharding_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessageBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessageBatch) ProtoMessage() {}
+
+func (x *MessageBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_shard_v1_sharding_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessageBatch.ProtoReflect.Descriptor instead.
+func (*MessageBatch) Descriptor() ([]byte, []int) {
+	return file_shard_v1_sharding_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *MessageBatch) GetEntityTypes() []string {
+	if x != nil {
+		return x.EntityTypes
+	}
+	return nil
+}
+
+func (x *MessageBatch) GetEntityIds() []string {
+	if x != nil {
+		return x.EntityIds
+	}
+	return nil
+}
+
+func (x *MessageBatch) GetEnvelopes() []*MessageEnvelope {
+	if x != nil {
+		return x.Envelopes
+	}
+	return nil
+}
+
+// MessageEnvelope describes a single message inside a MessageBatch.
+type MessageEnvelope struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Correlation identifier assigned by the client; 0 indicates fire-and-forget Tell with no reply emitted.
+	SeqId uint64 `protobuf:"varint,1,opt,name=seq_id,json=seqId,proto3" json:"seq_id,omitempty"`
+	// Zero-based index into MessageBatch.entity_types.
+	EntityTypeIdx int32 `protobuf:"varint,2,opt,name=entity_type_idx,json=entityTypeIdx,proto3" json:"entity_type_idx,omitempty"`
+	// Zero-based index into MessageBatch.entity_ids.
+	EntityIdIdx int32 `protobuf:"varint,3,opt,name=entity_id_idx,json=entityIdIdx,proto3" json:"entity_id_idx,omitempty"`
+	// Codec-encoded message payload.
+	Body []byte `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	// When true, waits for and returns the handler reply; when false, returns an empty Success once enqueued (if seq_id != 0).
+	ExpectsReply bool `protobuf:"varint,5,opt,name=expects_reply,json=expectsReply,proto3" json:"expects_reply,omitempty"`
+	// Optional per-message timeout in milliseconds for Ask handlers; 0 means inherit stream context.
+	TimeoutMs     int64 `protobuf:"varint,6,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MessageEnvelope) Reset() {
+	*x = MessageEnvelope{}
+	mi := &file_shard_v1_sharding_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessageEnvelope) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessageEnvelope) ProtoMessage() {}
+
+func (x *MessageEnvelope) ProtoReflect() protoreflect.Message {
+	mi := &file_shard_v1_sharding_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessageEnvelope.ProtoReflect.Descriptor instead.
+func (*MessageEnvelope) Descriptor() ([]byte, []int) {
+	return file_shard_v1_sharding_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *MessageEnvelope) GetSeqId() uint64 {
+	if x != nil {
+		return x.SeqId
+	}
+	return 0
+}
+
+func (x *MessageEnvelope) GetEntityTypeIdx() int32 {
+	if x != nil {
+		return x.EntityTypeIdx
+	}
+	return 0
+}
+
+func (x *MessageEnvelope) GetEntityIdIdx() int32 {
+	if x != nil {
+		return x.EntityIdIdx
+	}
+	return 0
+}
+
+func (x *MessageEnvelope) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *MessageEnvelope) GetExpectsReply() bool {
+	if x != nil {
+		return x.ExpectsReply
+	}
+	return false
+}
+
+func (x *MessageEnvelope) GetTimeoutMs() int64 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
+}
+
+// ReplyBatch packs multiple correlated responses emitted by the server on a SendBatch stream.
+type ReplyBatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Correlated replies corresponding to non-zero seq_id envelopes.
+	Replies       []*ReplyEnvelope `protobuf:"bytes,1,rep,name=replies,proto3" json:"replies,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplyBatch) Reset() {
+	*x = ReplyBatch{}
+	mi := &file_shard_v1_sharding_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplyBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplyBatch) ProtoMessage() {}
+
+func (x *ReplyBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_shard_v1_sharding_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplyBatch.ProtoReflect.Descriptor instead.
+func (*ReplyBatch) Descriptor() ([]byte, []int) {
+	return file_shard_v1_sharding_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ReplyBatch) GetReplies() []*ReplyEnvelope {
+	if x != nil {
+		return x.Replies
+	}
+	return nil
+}
+
+// ReplyEnvelope correlates a SendResponse with the originating MessageEnvelope.seq_id.
+type ReplyEnvelope struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Correlation identifier matching MessageEnvelope.seq_id.
+	SeqId uint64 `protobuf:"varint,1,opt,name=seq_id,json=seqId,proto3" json:"seq_id,omitempty"`
+	// Delivery or handler outcome.
+	Response      *SendResponse `protobuf:"bytes,2,opt,name=response,proto3" json:"response,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplyEnvelope) Reset() {
+	*x = ReplyEnvelope{}
+	mi := &file_shard_v1_sharding_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplyEnvelope) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplyEnvelope) ProtoMessage() {}
+
+func (x *ReplyEnvelope) ProtoReflect() protoreflect.Message {
+	mi := &file_shard_v1_sharding_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplyEnvelope.ProtoReflect.Descriptor instead.
+func (*ReplyEnvelope) Descriptor() ([]byte, []int) {
+	return file_shard_v1_sharding_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ReplyEnvelope) GetSeqId() uint64 {
+	if x != nil {
+		return x.SeqId
+	}
+	return 0
+}
+
+func (x *ReplyEnvelope) GetResponse() *SendResponse {
+	if x != nil {
+		return x.Response
+	}
+	return nil
+}
+
 // Success indicates the message was handled (or enqueued when expects_reply is false).
 type SendResponse_Success struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -589,7 +845,7 @@ type SendResponse_Success struct {
 
 func (x *SendResponse_Success) Reset() {
 	*x = SendResponse_Success{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[8]
+	mi := &file_shard_v1_sharding_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -601,7 +857,7 @@ func (x *SendResponse_Success) String() string {
 func (*SendResponse_Success) ProtoMessage() {}
 
 func (x *SendResponse_Success) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[8]
+	mi := &file_shard_v1_sharding_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +891,7 @@ type SendResponse_Failure struct {
 
 func (x *SendResponse_Failure) Reset() {
 	*x = SendResponse_Failure{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[9]
+	mi := &file_shard_v1_sharding_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -647,7 +903,7 @@ func (x *SendResponse_Failure) String() string {
 func (*SendResponse_Failure) ProtoMessage() {}
 
 func (x *SendResponse_Failure) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[9]
+	mi := &file_shard_v1_sharding_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -681,7 +937,7 @@ type SendResponse_Element struct {
 
 func (x *SendResponse_Element) Reset() {
 	*x = SendResponse_Element{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[10]
+	mi := &file_shard_v1_sharding_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -693,7 +949,7 @@ func (x *SendResponse_Element) String() string {
 func (*SendResponse_Element) ProtoMessage() {}
 
 func (x *SendResponse_Element) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[10]
+	mi := &file_shard_v1_sharding_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +983,7 @@ type SendResponse_StreamFailure struct {
 
 func (x *SendResponse_StreamFailure) Reset() {
 	*x = SendResponse_StreamFailure{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[11]
+	mi := &file_shard_v1_sharding_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +995,7 @@ func (x *SendResponse_StreamFailure) String() string {
 func (*SendResponse_StreamFailure) ProtoMessage() {}
 
 func (x *SendResponse_StreamFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[11]
+	mi := &file_shard_v1_sharding_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +1029,7 @@ type SendResponse_Defect struct {
 
 func (x *SendResponse_Defect) Reset() {
 	*x = SendResponse_Defect{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[12]
+	mi := &file_shard_v1_sharding_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +1041,7 @@ func (x *SendResponse_Defect) String() string {
 func (*SendResponse_Defect) ProtoMessage() {}
 
 func (x *SendResponse_Defect) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[12]
+	mi := &file_shard_v1_sharding_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +1073,7 @@ type SendResponse_Interrupted struct {
 
 func (x *SendResponse_Interrupted) Reset() {
 	*x = SendResponse_Interrupted{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[13]
+	mi := &file_shard_v1_sharding_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -829,7 +1085,7 @@ func (x *SendResponse_Interrupted) String() string {
 func (*SendResponse_Interrupted) ProtoMessage() {}
 
 func (x *SendResponse_Interrupted) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[13]
+	mi := &file_shard_v1_sharding_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -854,7 +1110,7 @@ type SendResponse_MailboxFull struct {
 
 func (x *SendResponse_MailboxFull) Reset() {
 	*x = SendResponse_MailboxFull{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[14]
+	mi := &file_shard_v1_sharding_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -866,7 +1122,7 @@ func (x *SendResponse_MailboxFull) String() string {
 func (*SendResponse_MailboxFull) ProtoMessage() {}
 
 func (x *SendResponse_MailboxFull) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[14]
+	mi := &file_shard_v1_sharding_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +1147,7 @@ type SendResponse_Discarded struct {
 
 func (x *SendResponse_Discarded) Reset() {
 	*x = SendResponse_Discarded{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[15]
+	mi := &file_shard_v1_sharding_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -903,7 +1159,7 @@ func (x *SendResponse_Discarded) String() string {
 func (*SendResponse_Discarded) ProtoMessage() {}
 
 func (x *SendResponse_Discarded) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[15]
+	mi := &file_shard_v1_sharding_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1184,7 @@ type SendResponse_EntityNotManagedByThisPod struct {
 
 func (x *SendResponse_EntityNotManagedByThisPod) Reset() {
 	*x = SendResponse_EntityNotManagedByThisPod{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[16]
+	mi := &file_shard_v1_sharding_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -940,7 +1196,7 @@ func (x *SendResponse_EntityNotManagedByThisPod) String() string {
 func (*SendResponse_EntityNotManagedByThisPod) ProtoMessage() {}
 
 func (x *SendResponse_EntityNotManagedByThisPod) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[16]
+	mi := &file_shard_v1_sharding_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -967,7 +1223,7 @@ type SendResponse_SerializationError struct {
 
 func (x *SendResponse_SerializationError) Reset() {
 	*x = SendResponse_SerializationError{}
-	mi := &file_shard_v1_sharding_proto_msgTypes[17]
+	mi := &file_shard_v1_sharding_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -979,7 +1235,7 @@ func (x *SendResponse_SerializationError) String() string {
 func (*SendResponse_SerializationError) ProtoMessage() {}
 
 func (x *SendResponse_SerializationError) ProtoReflect() protoreflect.Message {
-	mi := &file_shard_v1_sharding_proto_msgTypes[17]
+	mi := &file_shard_v1_sharding_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1051,7 +1307,26 @@ const file_shard_v1_sharding_proto_rawDesc = "" +
 	"\amessage\x18\x01 \x01(\tR\amessageB\a\n" +
 	"\x05reply\"\x13\n" +
 	"\x11PingShardsRequest\"\x14\n" +
-	"\x12PingShardsResponse2\xeb\x02\n" +
+	"\x12PingShardsResponse\"\x80\x01\n" +
+	"\fMessageBatch\x12!\n" +
+	"\fentity_types\x18\x01 \x03(\tR\ventityTypes\x12\x1d\n" +
+	"\n" +
+	"entity_ids\x18\x02 \x03(\tR\tentityIds\x12.\n" +
+	"\tenvelopes\x18\x03 \x03(\v2\x10.MessageEnvelopeR\tenvelopes\"\xcc\x01\n" +
+	"\x0fMessageEnvelope\x12\x15\n" +
+	"\x06seq_id\x18\x01 \x01(\x04R\x05seqId\x12&\n" +
+	"\x0fentity_type_idx\x18\x02 \x01(\x05R\rentityTypeIdx\x12\"\n" +
+	"\rentity_id_idx\x18\x03 \x01(\x05R\ventityIdIdx\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\fR\x04body\x12#\n" +
+	"\rexpects_reply\x18\x05 \x01(\bR\fexpectsReply\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x06 \x01(\x03R\ttimeoutMs\"6\n" +
+	"\n" +
+	"ReplyBatch\x12(\n" +
+	"\areplies\x18\x01 \x03(\v2\x0e.ReplyEnvelopeR\areplies\"Q\n" +
+	"\rReplyEnvelope\x12\x15\n" +
+	"\x06seq_id\x18\x01 \x01(\x04R\x05seqId\x12)\n" +
+	"\bresponse\x18\x02 \x01(\v2\r.SendResponseR\bresponse2\x9a\x03\n" +
 	"\x0fShardingService\x12=\n" +
 	"\fAssignShards\x12\x14.AssignShardsRequest\x1a\x15.AssignShardsResponse\"\x00\x12C\n" +
 	"\x0eUnassignShards\x12\x16.UnassignShardsRequest\x1a\x17.UnassignShardsResponse\"\x00\x12'\n" +
@@ -1060,7 +1335,8 @@ const file_shard_v1_sharding_proto_rawDesc = "" +
 	"SendStream\x12\x0e.BinaryMessage\x1a\r.SendResponse\"\x00(\x01\x12A\n" +
 	"\x1aSendStreamAndReceiveStream\x12\x0e.BinaryMessage\x1a\r.SendResponse\"\x00(\x010\x01\x127\n" +
 	"\n" +
-	"PingShards\x12\x12.PingShardsRequest\x1a\x13.PingShardsResponse\"\x00B.Z,github.com/espen7/shard/pkg/grpc/gen;shardpbb\x06proto3"
+	"PingShards\x12\x12.PingShardsRequest\x1a\x13.PingShardsResponse\"\x00\x12-\n" +
+	"\tSendBatch\x12\r.MessageBatch\x1a\v.ReplyBatch\"\x00(\x010\x01B.Z,github.com/espen7/shard/pkg/grpc/gen;shardpbb\x06proto3"
 
 var (
 	file_shard_v1_sharding_proto_rawDescOnce sync.Once
@@ -1074,7 +1350,7 @@ func file_shard_v1_sharding_proto_rawDescGZIP() []byte {
 	return file_shard_v1_sharding_proto_rawDescData
 }
 
-var file_shard_v1_sharding_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_shard_v1_sharding_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_shard_v1_sharding_proto_goTypes = []any{
 	(*AssignShardsRequest)(nil),                    // 0: AssignShardsRequest
 	(*AssignShardsResponse)(nil),                   // 1: AssignShardsResponse
@@ -1084,45 +1360,54 @@ var file_shard_v1_sharding_proto_goTypes = []any{
 	(*SendResponse)(nil),                           // 5: SendResponse
 	(*PingShardsRequest)(nil),                      // 6: PingShardsRequest
 	(*PingShardsResponse)(nil),                     // 7: PingShardsResponse
-	(*SendResponse_Success)(nil),                   // 8: SendResponse.Success
-	(*SendResponse_Failure)(nil),                   // 9: SendResponse.Failure
-	(*SendResponse_Element)(nil),                   // 10: SendResponse.Element
-	(*SendResponse_StreamFailure)(nil),             // 11: SendResponse.StreamFailure
-	(*SendResponse_Defect)(nil),                    // 12: SendResponse.Defect
-	(*SendResponse_Interrupted)(nil),               // 13: SendResponse.Interrupted
-	(*SendResponse_MailboxFull)(nil),               // 14: SendResponse.MailboxFull
-	(*SendResponse_Discarded)(nil),                 // 15: SendResponse.Discarded
-	(*SendResponse_EntityNotManagedByThisPod)(nil), // 16: SendResponse.EntityNotManagedByThisPod
-	(*SendResponse_SerializationError)(nil),        // 17: SendResponse.SerializationError
+	(*MessageBatch)(nil),                           // 8: MessageBatch
+	(*MessageEnvelope)(nil),                        // 9: MessageEnvelope
+	(*ReplyBatch)(nil),                             // 10: ReplyBatch
+	(*ReplyEnvelope)(nil),                          // 11: ReplyEnvelope
+	(*SendResponse_Success)(nil),                   // 12: SendResponse.Success
+	(*SendResponse_Failure)(nil),                   // 13: SendResponse.Failure
+	(*SendResponse_Element)(nil),                   // 14: SendResponse.Element
+	(*SendResponse_StreamFailure)(nil),             // 15: SendResponse.StreamFailure
+	(*SendResponse_Defect)(nil),                    // 16: SendResponse.Defect
+	(*SendResponse_Interrupted)(nil),               // 17: SendResponse.Interrupted
+	(*SendResponse_MailboxFull)(nil),               // 18: SendResponse.MailboxFull
+	(*SendResponse_Discarded)(nil),                 // 19: SendResponse.Discarded
+	(*SendResponse_EntityNotManagedByThisPod)(nil), // 20: SendResponse.EntityNotManagedByThisPod
+	(*SendResponse_SerializationError)(nil),        // 21: SendResponse.SerializationError
 }
 var file_shard_v1_sharding_proto_depIdxs = []int32{
-	8,  // 0: SendResponse.success:type_name -> SendResponse.Success
-	9,  // 1: SendResponse.failure:type_name -> SendResponse.Failure
-	10, // 2: SendResponse.element:type_name -> SendResponse.Element
-	11, // 3: SendResponse.stream_failure:type_name -> SendResponse.StreamFailure
-	12, // 4: SendResponse.defect:type_name -> SendResponse.Defect
-	13, // 5: SendResponse.interrupted:type_name -> SendResponse.Interrupted
-	14, // 6: SendResponse.mailbox_full:type_name -> SendResponse.MailboxFull
-	15, // 7: SendResponse.discarded:type_name -> SendResponse.Discarded
-	16, // 8: SendResponse.entity_not_managed_by_this_pod:type_name -> SendResponse.EntityNotManagedByThisPod
-	17, // 9: SendResponse.serialization_error:type_name -> SendResponse.SerializationError
-	0,  // 10: ShardingService.AssignShards:input_type -> AssignShardsRequest
-	2,  // 11: ShardingService.UnassignShards:input_type -> UnassignShardsRequest
-	4,  // 12: ShardingService.Send:input_type -> BinaryMessage
-	4,  // 13: ShardingService.SendStream:input_type -> BinaryMessage
-	4,  // 14: ShardingService.SendStreamAndReceiveStream:input_type -> BinaryMessage
-	6,  // 15: ShardingService.PingShards:input_type -> PingShardsRequest
-	1,  // 16: ShardingService.AssignShards:output_type -> AssignShardsResponse
-	3,  // 17: ShardingService.UnassignShards:output_type -> UnassignShardsResponse
-	5,  // 18: ShardingService.Send:output_type -> SendResponse
-	5,  // 19: ShardingService.SendStream:output_type -> SendResponse
-	5,  // 20: ShardingService.SendStreamAndReceiveStream:output_type -> SendResponse
-	7,  // 21: ShardingService.PingShards:output_type -> PingShardsResponse
-	16, // [16:22] is the sub-list for method output_type
-	10, // [10:16] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	12, // 0: SendResponse.success:type_name -> SendResponse.Success
+	13, // 1: SendResponse.failure:type_name -> SendResponse.Failure
+	14, // 2: SendResponse.element:type_name -> SendResponse.Element
+	15, // 3: SendResponse.stream_failure:type_name -> SendResponse.StreamFailure
+	16, // 4: SendResponse.defect:type_name -> SendResponse.Defect
+	17, // 5: SendResponse.interrupted:type_name -> SendResponse.Interrupted
+	18, // 6: SendResponse.mailbox_full:type_name -> SendResponse.MailboxFull
+	19, // 7: SendResponse.discarded:type_name -> SendResponse.Discarded
+	20, // 8: SendResponse.entity_not_managed_by_this_pod:type_name -> SendResponse.EntityNotManagedByThisPod
+	21, // 9: SendResponse.serialization_error:type_name -> SendResponse.SerializationError
+	9,  // 10: MessageBatch.envelopes:type_name -> MessageEnvelope
+	11, // 11: ReplyBatch.replies:type_name -> ReplyEnvelope
+	5,  // 12: ReplyEnvelope.response:type_name -> SendResponse
+	0,  // 13: ShardingService.AssignShards:input_type -> AssignShardsRequest
+	2,  // 14: ShardingService.UnassignShards:input_type -> UnassignShardsRequest
+	4,  // 15: ShardingService.Send:input_type -> BinaryMessage
+	4,  // 16: ShardingService.SendStream:input_type -> BinaryMessage
+	4,  // 17: ShardingService.SendStreamAndReceiveStream:input_type -> BinaryMessage
+	6,  // 18: ShardingService.PingShards:input_type -> PingShardsRequest
+	8,  // 19: ShardingService.SendBatch:input_type -> MessageBatch
+	1,  // 20: ShardingService.AssignShards:output_type -> AssignShardsResponse
+	3,  // 21: ShardingService.UnassignShards:output_type -> UnassignShardsResponse
+	5,  // 22: ShardingService.Send:output_type -> SendResponse
+	5,  // 23: ShardingService.SendStream:output_type -> SendResponse
+	5,  // 24: ShardingService.SendStreamAndReceiveStream:output_type -> SendResponse
+	7,  // 25: ShardingService.PingShards:output_type -> PingShardsResponse
+	10, // 26: ShardingService.SendBatch:output_type -> ReplyBatch
+	20, // [20:27] is the sub-list for method output_type
+	13, // [13:20] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_shard_v1_sharding_proto_init() }
@@ -1148,7 +1433,7 @@ func file_shard_v1_sharding_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shard_v1_sharding_proto_rawDesc), len(file_shard_v1_sharding_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
