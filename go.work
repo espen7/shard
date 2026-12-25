@@ -1,0 +1,9 @@
+go 1.26.0
+
+use (
+	.
+	./pkg/storage/redis
+	./pkg/health/k8s
+	./cmd/shard-manager
+	./examples
+)

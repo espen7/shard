@@ -32,14 +32,41 @@ jobs:
             exit 1
           fi
 
-      - name: Run go vet
-        run: go vet ./...
+      - name: Vet, build, and test all modules with race detector
+        run: |
+          for m in . pkg/storage/redis pkg/health/k8s cmd/shard-manager examples; do
+            echo "=== Module: $m ==="
+            (cd "$m" && go vet ./... && go build ./... && go test -race -count=1 ./...)
+          done
 
-      - name: Build all packages
-        run: go build ./...
+  lint:
+    name: Lint (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - "."
+          - "pkg/storage/redis"
+          - "pkg/health/k8s"
+          - "cmd/shard-manager"
+          - "examples"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Run unit and cluster tests with race detector
-        run: go test -race -count=1 ./...
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
+          working-directory: ${{ matrix.module }}
+          args: --config=${{ github.workspace }}/.golangci.yml
 
   integration:
     name: Redis Integration Test
@@ -64,7 +91,7 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run integration tests
+      - name: Run Redis integration tests
         env:
           REDIS_ADDR: localhost:6379
-        run: go test -race -tags=integration -count=1 ./...
+        run: (cd pkg/storage/redis && go test -race -tags=integration -count=1 ./...)

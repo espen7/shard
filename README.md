@@ -110,6 +110,10 @@ Requires **Go 1.26+**:
 
 ```sh
 go get github.com/espen7/shard
+
+# Optional backend submodules (kept out of root go.mod to keep core deps minimal)
+go get github.com/espen7/shard/pkg/storage/redis
+go get github.com/espen7/shard/pkg/health/k8s
 ```
 
 ### Define an entity
@@ -359,9 +363,10 @@ The Shard Manager keeps each `Role` balanced while preserving the single-writer 
 Use the `Makefile` targets or run Go commands directly:
 
 ```sh
-# Format & static analysis
+# Format, static analysis & linter
 gofmt -s -w .          # or: make fmt
 go vet ./...           # or: make vet
+make lint              # runs golangci-lint across all modules
 
 # Unit tests (race detector enabled)
 go test -race -count=1 ./...   # or: make test

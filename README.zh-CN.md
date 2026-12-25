@@ -110,6 +110,10 @@
 
 ```sh
 go get github.com/espen7/shard
+
+# 可选后端子模块（独立 go.mod，避免污染主模块依赖）
+go get github.com/espen7/shard/pkg/storage/redis
+go get github.com/espen7/shard/pkg/health/k8s
 ```
 
 ### 定义一个实体
@@ -359,9 +363,10 @@ Manager 侧（[`Config`](pkg/manager/config.go)）：
 可直接使用 `Makefile` 目标或运行对应的 Go 命令：
 
 ```sh
-# 代码格式化与静态检查
+# 代码格式化、静态检查与 Lint
 gofmt -s -w .          # 或: make fmt
 go vet ./...           # 或: make vet
+make lint              # 对全部子模块运行 golangci-lint
 
 # 单元测试（启用竞态检测）
 go test -race -count=1 ./...   # 或: make test
